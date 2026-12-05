@@ -57,6 +57,20 @@ test('catalog and transaction reads use the authenticated session company', asyn
   assert.doesNotMatch(db.calls[1].statement, /UNION ALL/);
 });
 
+test('product totals exclude transfers from received and used while transfers still affect balance', async () => {
+  const db = mockDatabase([[product]]);
+  await withApi(db, async (request) => {
+    const result = await request('/api/products');
+    assert.equal(result.status, 200);
+  });
+  const statement = db.calls[0].statement;
+  assert.match(statement, /COALESCE\(r\.total_received, 0\) AS totalReceived/);
+  assert.match(statement, /COALESCE\(u\.total_used, 0\) AS totalUsed/);
+  assert.match(statement, /COALESCE\(r\.total_received, 0\) \+ COALESCE\(ti\.total_transferred, 0\)[\s\S]*- COALESCE\(u\.total_used, 0\) - COALESCE\(tox\.total_transferred, 0\) AS availableBalance/);
+  assert.doesNotMatch(statement, /COALESCE\(r\.total_received, 0\) \+ COALESCE\(ti\.total_transferred, 0\) AS totalReceived/);
+  assert.doesNotMatch(statement, /COALESCE\(u\.total_used, 0\) \+ COALESCE\(tox\.total_transferred, 0\) AS totalUsed/);
+});
+
 test('new products are assigned to the selected company, ignoring client-supplied company IDs', async () => {
   const db = mockDatabase([[{ id: 17 }], [product]]);
   await withApi(db, async (request) => {
@@ -610,7 +624,8 @@ test('receiving and usage reject missing products under the lock without checkin
 test('receiving persists independent MAK Release Number and material lot values and returns them in reads', async () => {
   const receipt = { id: 3, date: '2026-10-17', location: 'A2C', makReleaseNumber: 'RN-001', materialLotNumber: 'MAT-001' };
   const transfer = { id: -51, productId: 18, date: '2026-10-18', quantity: 2, materialLotNumber: 'MAT-TRANSFER',
-    location: null, makReleaseNumber: 'TRV-DST', remarks: 'Transfer from source', productName: 'Destination', itemCode: 'DST', productType: 'Bulk', unit: 'Pcs' };
+    location: null, makReleaseNumber: null, transferMakLotNumber: 'TRANSFER-MAK-LOT', isTransfer: true,
+    remarks: 'Transfer from source', productName: 'Destination', itemCode: 'DST', productType: 'Bulk', unit: 'Pcs' };
   const db = mockDatabase([[{ id: 17 }], [{ id: 3 }], [receipt], [transfer], [product], [receipt], [], []]);
   await withApi(db, async (request) => {
     const created = await request('/api/transactions/receiving', {
@@ -627,6 +642,7 @@ test('receiving persists independent MAK Release Number and material lot values 
     assert.deepEqual(recent.body, [transfer, receipt]);
     assert.match(db.calls[2].statement, /t\.location, t\.mak_release_number AS makReleaseNumber/);
     assert.match(db.calls[3].statement, /destination_material_lot_number AS materialLotNumber/);
+    assert.match(db.calls[3].statement, /destination_mak_lot_code AS transferMakLotNumber/);
     const history = await request('/api/products/17/history');
     assert.deepEqual(history.body.receiving, [receipt]);
     assert.match(db.calls[5].statement, /SELECT id, CONVERT\(char\(10\), receiving_date, 23\) AS \[date\], location/);
@@ -676,7 +692,8 @@ test('type history export groups all product ledgers by ID using four type-scope
   const receipt = { id: 1, productId: 17, date: '2026-10-17', quantity: 10, location: 'A2A', makReleaseNumber: '000REL' };
   const otherReceipt = { ...receipt, id: 2, productId: 18, quantity: 25 };
   const usage = { id: 3, productId: 17, date: '2026-10-18', quantity: 4, makLotNumber: 'M123' };
-  const transfer = { id: 9, date: '2026-10-19', quantity: 3, sourceMaterialLotNumber: null, destinationMakLotNumber: 'TRV-LOT-9',
+  const transfer = { id: 9, date: '2026-10-19', quantity: 3, sourceMaterialLotNumber: null, destinationMaterialLotNumber: null,
+    destinationMakItemCode: 'TRV-DST', destinationMakLotNumber: 'MAK-LOT-9',
     sourceProductId: 17, sourceProductName: first.name, sourceItemCode: first.itemCode, sourceMakItemCode: first.makItemCode,
     destinationProductId: 18, destinationProductName: second.name, destinationItemCode: second.itemCode, destinationMakItemCode: second.makItemCode, addedBy: 'Test User' };
   const db = mockDatabase([[type], [first, second, empty], [receipt, otherReceipt], [usage], [transfer]]);
@@ -685,7 +702,11 @@ test('type history export groups all product ledgers by ID using four type-scope
     assert.equal(result.status, 200);
     assert.deepEqual(result.body, { type, histories: [
       { product: first, receiving: [receipt], usage: [usage], transfers: [{ ...transfer, direction: 'out' }] },
-      { product: second, receiving: [otherReceipt], usage: [], transfers: [{ ...transfer, direction: 'in' }] },
+      { product: second, receiving: [otherReceipt, {
+        id: -9, date: '2026-10-19', quantity: 3, materialLotNumber: null, makReleaseNumber: null,
+        transferMakLotNumber: 'MAK-LOT-9', isTransfer: true, location: null,
+        remarks: 'Transfer from Label (MAK-001)',
+      }], usage: [], transfers: [{ ...transfer, direction: 'in' }] },
       { product: empty, receiving: [], usage: [], transfers: [] },
     ] });
     assert.equal(db.calls.length, 5);
@@ -696,6 +717,29 @@ test('type history export groups all product ledgers by ID using four type-scope
     assert.match(db.calls[4].statement, /inventory_transfers/);
     assert.ok(db.calls.every((call) => !/\b(INSERT|UPDATE|DELETE|ALTER|DROP)\b/.test(call.statement)));
   });
+
+});
+
+test('incoming transfer appears as a receiving row with the entered MAK lot number', async () => {
+  const incoming = { id: 51, date: '2026-11-20', quantity: 400, sourceMaterialLotNumber: 'QUTE13195-SEG-Unallocated',
+    destinationMaterialLotNumber: 'QUTE13195-SEG-Unallocated', destinationMakItemCode: 'TRV2639-A120',
+    destinationMakLotNumber: 'MAK-LOT-77', sourceProductId: 17, sourceProductName: 'Unallocated',
+    sourceItemCode: 'QUTE13195-SEG-Unallocated', sourceMakItemCode: 'QUTE13195-SEG-Unallocated',
+    destinationProductId: 18, destinationProductName: 'Allocated SKU', destinationItemCode: 'DST-1',
+    destinationMakItemCode: 'TRV2639-A120', addedBy: 'Test Admin' };
+  const destinationProduct = { ...product, id: 18, availableBalance: 2 };
+  const db = mockDatabase([[destinationProduct], [], [], [incoming]]);
+  await withApi(db, async (request) => {
+    const result = await request('/api/products/18/history');
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.receiving, [{
+      id: -51, date: '2026-11-20', quantity: 400, materialLotNumber: 'QUTE13195-SEG-Unallocated',
+      makReleaseNumber: null, transferMakLotNumber: 'MAK-LOT-77', isTransfer: true, location: null,
+      remarks: 'Transfer from Unallocated (QUTE13195-SEG-Unallocated)',
+    }]);
+    assert.equal(result.body.product.availableBalance, destinationProduct.availableBalance);
+  });
+  assert.match(db.calls[3].statement, /destination_mak_lot_code AS destinationMakLotNumber/);
 });
 
 test('type history export supports empty registered types and rejects invalid or missing types', async () => {

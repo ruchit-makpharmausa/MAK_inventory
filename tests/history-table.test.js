@@ -18,11 +18,11 @@ test('receiving history adds location while keeping quantity headers aligned', a
       title: receiving ? 'Receiving history' : 'Usage history', subtitle: '', rows: row ? [row] : [], receiving,
       isAdmin, onEdit() {},
     }));
-    await t.test('receiving shows the existing reference as MAK Release Number', () => {
+    await t.test('receiving shows its MAK release and transfer lot reference', () => {
       const html = render(receiving, true);
       assert.match(html, /<th scope="col">Location<\/th>/);
       assert.match(html, /<td>A2A<\/td>/);
-      assert.match(html, /<th scope="col">MAK Release Number<\/th>/);
+      assert.match(html, /<th scope="col">MAK Release \/ Lot Number<\/th>/);
       assert.match(html, /RN-2026-001/);
       assert.match(html, /Material lot number: RECEIVED-MAT-LOT/);
       assert.match(html, /<th scope="col" class="numeric">Received quantity<\/th>/);

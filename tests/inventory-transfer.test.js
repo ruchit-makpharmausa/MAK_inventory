@@ -7,7 +7,7 @@ import { expectedColumns } from '../server/database.js';
 const migration = readFileSync(new URL('../scripts/inventory-transfers.sql', import.meta.url), 'utf8');
 const source = { id: 17, companyId: 7, productTypeId: 1, productType: 'Bulk', name: 'Source', itemCode: 'SRC', makItemCode: 'TRV-SRC', unit: 'Pcs', availableBalance: 10 };
 const destination = { ...source, id: 18, name: 'Destination', itemCode: 'DST', makItemCode: 'TRV-DST', availableBalance: 2 };
-const transferBody = { sourceProductId: 17, destinationProductId: 18, sourceMaterialLotNumber: ' A2A-LOT ', transferDate: '2026-11-12', quantity: 4 };
+const transferBody = { sourceProductId: 17, destinationProductId: 18, sourceMaterialLotNumber: ' A2A-LOT ', destinationMakLotNumber: ' DEST-MAK-LOT-4 ', transferDate: '2026-11-12', quantity: 4 };
 
 function mockDatabase(responses = []) {
   const calls = [];
@@ -49,9 +49,13 @@ test('transfer schema is company-bound, auditable, immutable, and records both l
   assert.ok(expectedColumns.inventory_transfers.includes('source_product_id'));
   assert.ok(expectedColumns.inventory_transfers.includes('destination_material_lot_number'));
   assert.ok(expectedColumns.inventory_transfers.includes('destination_mak_lot_number'));
+  assert.ok(expectedColumns.inventory_transfers.includes('destination_mak_lot_code'));
   assert.match(migration, /source_material_lot_number NVARCHAR\(255\) NULL/);
   assert.match(migration, /destination_material_lot_number NVARCHAR\(255\) NULL/);
   assert.match(migration, /destination_mak_lot_number NVARCHAR\(255\) NOT NULL/);
+  assert.match(migration, /destination_mak_lot_code NVARCHAR\(255\) NULL/);
+  assert.match(migration, /COL_LENGTH\(N'dbo\.inventory_transfers', N'destination_mak_lot_code'\) IS NULL/);
+  assert.match(migration, /destination_mak_lot_code NVARCHAR\(255\) NULL/);
   assert.match(migration, /FOREIGN KEY \(source_product_id, company_id\)/);
   assert.match(migration, /FOREIGN KEY \(destination_product_id, company_id\)/);
   assert.match(migration, /FOREIGN KEY \(added_by_user_id\)/);
@@ -69,7 +73,7 @@ test('transfer moves a requested quantity from one selected lot and preserves th
     const result = await request('/api/transfers', transferBody);
     assert.equal(result.status, 201, result.body.error);
     assert.deepEqual(result.body, { id: 51, sourceProductId: 17, destinationProductId: 18,
-      sourceLot: 'A2A-LOT', destinationMakItemCode: 'TRV-DST', quantity: 4 });
+      sourceLot: 'A2A-LOT', destinationMakItemCode: 'TRV-DST', destinationMakLotNumber: 'DEST-MAK-LOT-4', quantity: 4 });
   });
   assert.deepEqual(db.calls.slice(0, 2).map((call) => call.parameters.productId[1]), [17, 18]);
   assert.ok(db.calls.slice(0, 2).every((call) => call.executor === db.token && /UPDLOCK, HOLDLOCK/.test(call.statement)));
@@ -82,7 +86,8 @@ test('transfer moves a requested quantity from one selected lot and preserves th
   assert.equal(insert.parameters.destinationProductId[1], 18);
   assert.equal(insert.parameters.sourceMaterialLotNumber[1], 'A2A-LOT');
   assert.equal(insert.parameters.destinationMaterialLotNumber[1], 'A2A-LOT');
-  assert.equal(insert.parameters.destinationMakLotNumber[1], 'TRV-DST');
+  assert.equal(insert.parameters.destinationMakItemCode[1], 'TRV-DST');
+  assert.equal(insert.parameters.destinationMakLotNumber[1], 'DEST-MAK-LOT-4');
   assert.equal(insert.parameters.quantity[1], 4);
   assert.equal(insert.parameters.transferDate[1].toISOString(), '2026-11-12T00:00:00.000Z');
   assert.equal(insert.parameters.addedByUserId[1], 9);
@@ -99,6 +104,7 @@ test('unassigned source lot can transfer a partial quantity', async () => {
     assert.equal(db.calls.at(-1).parameters.sourceMaterialLotNumber[1], null);
     assert.equal(db.calls.at(-1).parameters.destinationMaterialLotNumber[1], null);
     assert.equal(db.calls.at(-1).parameters.quantity[1], 4);
+    assert.equal(db.calls.at(-1).parameters.destinationMakLotNumber[1], 'DEST-MAK-LOT-4');
   });
 });
 
@@ -115,7 +121,7 @@ test('transfer source lot lists include newly transferred-in unassigned stock', 
 
 test('a product transfer history is scoped to the selected company and product', async () => {
   const transfer = { id: 51, date: '2026-11-12', quantity: 4, sourceMaterialLotNumber: 'A2A-LOT', destinationMaterialLotNumber: 'A2A-LOT',
-    destinationMakLotNumber: 'TRV-MAK-LOT-9', sourceProductId: 17, sourceProductName: 'Source', sourceItemCode: 'SRC', sourceMakItemCode: 'TRV-SRC',
+    destinationMakItemCode: 'TRV-DST', destinationMakLotNumber: 'DEST-MAK-LOT-9', sourceProductId: 17, sourceProductName: 'Source', sourceItemCode: 'SRC', sourceMakItemCode: 'TRV-SRC',
     destinationProductId: 18, destinationProductName: 'Destination', destinationItemCode: 'DST', destinationMakItemCode: 'TRV-DST',
     addedBy: 'Test Admin', direction: 'out' };
   const db = mockDatabase([[source], [transfer]]);
@@ -127,6 +133,23 @@ test('a product transfer history is scoped to the selected company and product',
   assert.equal(db.calls[1].parameters.productId[1], 17);
   assert.equal(db.calls[1].parameters.companyId[1], 7);
   assert.match(db.calls[1].statement, /source_product_id = @productId OR t\.destination_product_id = @productId/);
+  assert.match(db.calls[1].statement, /destination_mak_lot_code AS destinationMakLotNumber/);
+});
+
+test('destination product history exposes transfers as receiving with the entered MAK lot number', async () => {
+  const transfer = { id: 51, date: '2026-11-12', quantity: 4, sourceMaterialLotNumber: 'UNALLOCATED-LOT',
+    destinationMaterialLotNumber: 'UNALLOCATED-LOT', destinationMakItemCode: 'TRV-DST', destinationMakLotNumber: 'TRV-MAK-LOT-9',
+    sourceProductId: 17, sourceProductName: 'Unallocated', sourceItemCode: 'SRC', sourceMakItemCode: 'TRV-SRC',
+    destinationProductId: 18, destinationProductName: 'Destination', destinationItemCode: 'DST', destinationMakItemCode: 'TRV-DST', addedBy: 'Test Admin' };
+  const db = mockDatabase([[destination], [], [], [transfer]]);
+  await withApi(db, async (request) => {
+    const result = await request('/api/products/18/history');
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.receiving, [{ id: -51, date: '2026-11-12', quantity: 4,
+      materialLotNumber: 'UNALLOCATED-LOT', makReleaseNumber: null, transferMakLotNumber: 'TRV-MAK-LOT-9',
+      isTransfer: true, location: null, remarks: 'Transfer from Unallocated (TRV-SRC)' }]);
+  });
+  assert.match(db.calls[3].statement, /destination_mak_lot_code AS destinationMakLotNumber/);
 });
 
 test('transfers reject invalid products, cross-company products, incompatible units, and invalid quantities', async () => {

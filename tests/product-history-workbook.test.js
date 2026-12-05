@@ -74,20 +74,34 @@ test('product history exports transfer-in and transfer-out quantities as explici
     product,
     receiving: [], usage: [],
     transfers: [
-      { id: 8, direction: 'in', date: '2026-10-12', quantity: 4, sourceProductName: 'Source item', sourceItemCode: 'SRC', destinationMaterialLotNumber: 'LOT-8', destinationMakItemCode: 'MAK-8', addedBy: 'Admin' },
-      { id: 9, direction: 'out', date: '2026-10-13', quantity: 2, sourceMaterialLotNumber: 'SRC-LOT', destinationProductName: 'Target item', destinationItemCode: 'DST', destinationMakItemCode: 'MAK-9', addedBy: 'Admin' },
+      { id: 8, direction: 'in', date: '2026-10-12', quantity: 4, sourceProductName: 'Source item', sourceItemCode: 'SRC', destinationMaterialLotNumber: 'LOT-8', destinationMakItemCode: 'MAK-8', destinationMakLotNumber: 'ML-8', addedBy: 'Admin' },
+      { id: 9, direction: 'out', date: '2026-10-13', quantity: 2, sourceMaterialLotNumber: 'SRC-LOT', destinationProductName: 'Target item', destinationItemCode: 'DST', destinationMakItemCode: 'MAK-9', destinationMakLotNumber: 'ML-9', addedBy: 'Admin' },
     ],
   };
   const workbook = await roundTrip(history);
   const sheet = workbook.worksheets[0];
   assert.equal(sheet.getCell('B2').value, 'LOT-8');
-  assert.equal(sheet.getCell('D2').value, 'Transfer in from Source item · MAK Item Code MAK-8');
+  assert.equal(sheet.getCell('D2').value, 'Transfer in from Source item · MAK lot ML-8');
   assert.equal(sheet.getCell('E2').value, 4);
-  assert.equal(sheet.getCell('D3').value, 'Transfer out to Target item · MAK Item Code MAK-9');
+  assert.equal(sheet.getCell('D3').value, 'Transfer out to Target item · MAK lot ML-9');
   assert.equal(sheet.getCell('F3').value, 2);
-  assert.equal(sheet.getCell('G3').value, '#MAK-9');
-  assert.match(noteText(sheet.getCell('D2')), /destination MAK Item Code MAK-8/);
-  assert.match(noteText(sheet.getCell('G3')), /destination MAK Item Code MAK-9/);
+  assert.equal(sheet.getCell('G3').value, '#ML-9');
+  assert.match(noteText(sheet.getCell('D2')), /destination MAK lot ML-8/);
+  assert.match(noteText(sheet.getCell('G3')), /destination MAK lot ML-9/);
+});
+
+test('incoming transfers present in receiving history are not duplicated in product exports', async () => {
+  const workbook = await roundTrip({
+    product,
+    receiving: [{ ...receipt(), id: -8, isTransfer: true, transferMakLotNumber: 'MAK-LOT-8' }],
+    usage: [],
+    transfers: [{ id: 8, direction: 'in', date: '2026-10-12', quantity: 4, sourceProductName: 'Source item',
+      sourceItemCode: 'SRC', destinationMaterialLotNumber: 'LOT-8', destinationMakItemCode: 'MAK-8', destinationMakLotNumber: 'MAK-LOT-8' }],
+  });
+  const sheet = workbook.worksheets[0];
+  assert.equal(sheet.rowCount, 2);
+  assert.equal(sheet.getCell('E2').value, 4);
+  assert.equal(sheet.getCell('B2').value, 'LOT-8');
 });
 
 test('same-day transactions are stable, quantities stay numeric, and lot prefixes are not duplicated', async () => {

@@ -14,8 +14,8 @@ import { isFinishedGoodsType } from '../src/lib/product-type.js';
 const productSelect = `
   SELECT p.id, p.product_type_id AS productTypeId, pt.name AS productType,
          p.name, p.item_code AS itemCode, p.mak_item_code AS makItemCode, p.unit, p.comment,
-         COALESCE(r.total_received, 0) + COALESCE(ti.total_transferred, 0) AS totalReceived,
-         COALESCE(u.total_used, 0) + COALESCE(tox.total_transferred, 0) AS totalUsed,
+         COALESCE(r.total_received, 0) AS totalReceived,
+         COALESCE(u.total_used, 0) AS totalUsed,
          COALESCE(r.total_received, 0) + COALESCE(ti.total_transferred, 0)
            - COALESCE(u.total_used, 0) - COALESCE(tox.total_transferred, 0) AS availableBalance
   FROM dbo.products p JOIN dbo.product_types pt ON pt.id = p.product_type_id AND pt.company_id = p.company_id
@@ -217,7 +217,8 @@ export function createApp(db = database, {
       SELECT t.id, CONVERT(char(10), t.transfer_date, 23) AS [date], t.quantity,
              t.source_material_lot_number AS sourceMaterialLotNumber,
              t.destination_material_lot_number AS destinationMaterialLotNumber,
-             t.destination_mak_lot_number AS destinationMakLotNumber,
+             t.destination_mak_lot_number AS destinationMakItemCode,
+             t.destination_mak_lot_code AS destinationMakLotNumber,
              t.source_product_id AS sourceProductId, sp.name AS sourceProductName, sp.item_code AS sourceItemCode, sp.mak_item_code AS sourceMakItemCode,
              t.destination_product_id AS destinationProductId, dp.name AS destinationProductName, dp.item_code AS destinationItemCode, dp.mak_item_code AS destinationMakItemCode,
              u.display_name AS addedBy
@@ -234,7 +235,16 @@ export function createApp(db = database, {
     for (const row of usage.recordset) byProduct.get(String(row.productId))?.usage.push(row);
     for (const row of transfers.recordset) {
       if (byProduct.has(String(row.sourceProductId))) byProduct.get(String(row.sourceProductId)).transfers.push({ ...row, direction: 'out' });
-      if (byProduct.has(String(row.destinationProductId))) byProduct.get(String(row.destinationProductId)).transfers.push({ ...row, direction: 'in' });
+      if (byProduct.has(String(row.destinationProductId))) {
+        const destinationHistory = byProduct.get(String(row.destinationProductId));
+        destinationHistory.transfers.push({ ...row, direction: 'in' });
+        destinationHistory.receiving.push({
+          id: -Math.abs(Number(row.id)), date: row.date, quantity: row.quantity,
+          materialLotNumber: row.destinationMaterialLotNumber, makReleaseNumber: null,
+          transferMakLotNumber: row.destinationMakLotNumber, isTransfer: true,
+          location: null, remarks: `Transfer from ${row.sourceProductName} (${row.sourceMakItemCode || row.sourceItemCode})`,
+        });
+      }
     }
     res.json({ type, histories });
   }));
@@ -296,7 +306,8 @@ export function createApp(db = database, {
       SELECT -tr.id AS id, tr.destination_product_id AS productId,
              CONVERT(char(10), tr.transfer_date, 23) AS [date], tr.quantity,
              tr.destination_material_lot_number AS materialLotNumber, CAST(NULL AS NVARCHAR(50)) AS location,
-             tr.destination_mak_lot_number AS makReleaseNumber,
+             tr.destination_mak_lot_code AS makReleaseNumber,
+             tr.destination_mak_lot_code AS transferMakLotNumber, CAST(1 AS bit) AS isTransfer,
              CONCAT(N'Transfer from ', sp.name, N' (', COALESCE(NULLIF(sp.mak_item_code, N''), sp.item_code), N')') AS remarks,
              dp.name AS productName, dp.item_code AS itemCode, dpt.name AS productType, dp.unit
       FROM dbo.inventory_transfers tr JOIN dbo.products dp ON dp.id = tr.destination_product_id
@@ -306,7 +317,7 @@ export function createApp(db = database, {
     ` : `
       SELECT -tr.id AS id, tr.source_product_id AS productId,
              CONVERT(char(10), tr.transfer_date, 23) AS [date], tr.quantity,
-             tr.source_material_lot_number AS materialLotNumber, tr.destination_mak_lot_number AS makLotNumber,
+             tr.source_material_lot_number AS materialLotNumber, tr.destination_mak_lot_code AS makLotNumber,
              CONCAT(N'Transfer to ', dp.name, N' (', COALESCE(NULLIF(dp.mak_item_code, N''), dp.item_code), N')') AS remarks,
              sp.name AS productName, sp.item_code AS itemCode, spt.name AS productType, sp.unit
       FROM dbo.inventory_transfers tr JOIN dbo.products sp ON sp.id = tr.source_product_id
@@ -318,7 +329,7 @@ export function createApp(db = database, {
     const result = await db.query(`
       SELECT t.id, t.product_id AS productId, CONVERT(char(10), t.${dateColumn}, 23) AS [date],
              t.quantity, t.material_lot_number AS materialLotNumber,
-             ${kind === 'usage' ? 't.mak_lot_number AS makLotNumber,' : 't.location, t.mak_release_number AS makReleaseNumber,'}
+             ${kind === 'usage' ? 't.mak_lot_number AS makLotNumber,' : 't.location, t.mak_release_number AS makReleaseNumber, CAST(NULL AS NVARCHAR(255)) AS transferMakLotNumber, CAST(0 AS bit) AS isTransfer,'}
              t.remarks, p.name AS productName, p.item_code AS itemCode, pt.name AS productType, p.unit
       FROM dbo.${table} t JOIN dbo.products p ON p.id = t.product_id
       JOIN dbo.product_types pt ON pt.id = p.product_type_id AND pt.company_id = p.company_id
@@ -596,6 +607,9 @@ export function createApp(db = database, {
     if (!Object.hasOwn(body, 'sourceMaterialLotNumber') || !optionalText(body.sourceMaterialLotNumber)
         || (body.sourceMaterialLotNumber !== null && !requiredText(body.sourceMaterialLotNumber))
         || tooLong(body.sourceMaterialLotNumber, 255)) return fail(res, 400, 'Select a valid source material lot.');
+    if (!requiredText(body.destinationMakLotNumber) || tooLong(body.destinationMakLotNumber, 255)) {
+      return fail(res, 400, 'Destination MAK lot number is required and must be 255 characters or fewer.');
+    }
     if (!requiredText(body.transferDate) || !/^\d{4}-\d{2}-\d{2}$/.test(body.transferDate)
         || !Number.isFinite(Date.parse(`${body.transferDate}T00:00:00Z`))
         || new Date(`${body.transferDate}T00:00:00Z`).toISOString().slice(0, 10) !== body.transferDate) return fail(res, 400, 'Enter a valid transfer date.');
@@ -632,20 +646,24 @@ export function createApp(db = database, {
       const inserted = await db.query(`
         INSERT INTO dbo.inventory_transfers
           (company_id, source_product_id, destination_product_id, source_material_lot_number,
-           destination_material_lot_number, destination_mak_lot_number, transfer_date, quantity, added_by_user_id)
+           destination_material_lot_number, destination_mak_lot_number, destination_mak_lot_code,
+           transfer_date, quantity, added_by_user_id)
         OUTPUT INSERTED.id
         VALUES (@companyId, @sourceProductId, @destinationProductId, @sourceMaterialLotNumber,
-                @destinationMaterialLotNumber, @destinationMakLotNumber, @transferDate, @quantity, @addedByUserId)
+                @destinationMaterialLotNumber, @destinationMakItemCode, @destinationMakLotNumber,
+                @transferDate, @quantity, @addedByUserId)
       `, {
         companyId: [sql.Int, req.company.id], sourceProductId: [sql.Int, sourceProductId],
         destinationProductId: [sql.Int, destinationProductId], sourceMaterialLotNumber: [sql.NVarChar(255), sourceLot],
         destinationMaterialLotNumber: [sql.NVarChar(255), sourceLot],
-        destinationMakLotNumber: [sql.NVarChar(255), destination.makItemCode || destination.itemCode],
+        destinationMakItemCode: [sql.NVarChar(255), destination.makItemCode || destination.itemCode],
+        destinationMakLotNumber: [sql.NVarChar(255), body.destinationMakLotNumber.trim()],
         transferDate: [sql.Date, new Date(`${body.transferDate}T00:00:00Z`)], quantity: [sql.Float, body.quantity],
         addedByUserId: [sql.Int, req.user.id],
       }, executor);
       return { id: inserted.recordset[0].id, sourceProductId, destinationProductId, sourceLot,
-        destinationMakItemCode: destination.makItemCode || destination.itemCode, quantity: body.quantity };
+        destinationMakItemCode: destination.makItemCode || destination.itemCode,
+        destinationMakLotNumber: body.destinationMakLotNumber.trim(), quantity: body.quantity };
     });
     if (result.error) return fail(res, result.status, result.error);
     res.status(201).json(result);
@@ -658,7 +676,8 @@ export function createApp(db = database, {
       SELECT t.id, CONVERT(char(10), t.transfer_date, 23) AS [date], t.quantity,
              t.source_material_lot_number AS sourceMaterialLotNumber,
              t.destination_material_lot_number AS destinationMaterialLotNumber,
-             t.destination_mak_lot_number AS destinationMakLotNumber,
+             t.destination_mak_lot_number AS destinationMakItemCode,
+             t.destination_mak_lot_code AS destinationMakLotNumber,
              sp.id AS sourceProductId, sp.name AS sourceProductName, sp.item_code AS sourceItemCode, sp.mak_item_code AS sourceMakItemCode,
              dp.id AS destinationProductId, dp.name AS destinationProductName, dp.item_code AS destinationItemCode, dp.mak_item_code AS destinationMakItemCode,
              u.display_name AS addedBy,
@@ -691,7 +710,8 @@ export function createApp(db = database, {
       SELECT t.id, CONVERT(char(10), t.transfer_date, 23) AS [date], t.quantity,
              t.source_material_lot_number AS sourceMaterialLotNumber,
              t.destination_material_lot_number AS destinationMaterialLotNumber,
-             t.destination_mak_lot_number AS destinationMakLotNumber,
+             t.destination_mak_lot_number AS destinationMakItemCode,
+             t.destination_mak_lot_code AS destinationMakLotNumber,
              t.source_product_id AS sourceProductId, sp.name AS sourceProductName, sp.item_code AS sourceItemCode, sp.mak_item_code AS sourceMakItemCode,
              t.destination_product_id AS destinationProductId, dp.name AS destinationProductName, dp.item_code AS destinationItemCode, dp.mak_item_code AS destinationMakItemCode,
              u.display_name AS addedBy,
@@ -703,7 +723,16 @@ export function createApp(db = database, {
       WHERE t.company_id = @companyId AND (t.source_product_id = @productId OR t.destination_product_id = @productId)
       ORDER BY t.transfer_date DESC, t.id DESC
     `, { ...inputs, companyId: [sql.Int, req.company.id] });
-    res.json({ product, receiving: receiving.recordset, usage: usage.recordset, transfers: transfers.recordset });
+    const incomingTransfers = transfers.recordset.filter((row) => String(row.destinationProductId) === String(product.id))
+      .map((row) => ({
+        id: -Math.abs(Number(row.id)), date: row.date, quantity: row.quantity,
+        materialLotNumber: row.destinationMaterialLotNumber, makReleaseNumber: null,
+        transferMakLotNumber: row.destinationMakLotNumber, isTransfer: true,
+        location: null, remarks: `Transfer from ${row.sourceProductName} (${row.sourceMakItemCode || row.sourceItemCode})`,
+      }));
+    const receivingRows = [...receiving.recordset, ...incomingTransfers]
+      .sort((left, right) => right.date.localeCompare(left.date) || Number(right.id) - Number(left.id));
+    res.json({ product, receiving: receivingRows, usage: usage.recordset, transfers: transfers.recordset });
   }));
   app.use('/api', (_req, res) => fail(res, 404, 'API endpoint not found.'));
   if (serveClient) {

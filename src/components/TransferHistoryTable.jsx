@@ -8,7 +8,7 @@ export default function TransferHistoryTable({ rows = [], emptyMessage }) {
       : <div className="table-scroll"><table className="history-table transfer-history-table" aria-label="Transfer history">
         <thead><tr><th scope="col">Date</th><th scope="col">Direction</th><th scope="col">Other product</th>
           <th scope="col">Source material lot</th><th scope="col">Destination material lot</th>
-          <th scope="col">Destination MAK Item Code</th>
+          <th scope="col">Destination MAK Item Code</th><th scope="col">Destination MAK lot</th>
           <th scope="col" className="numeric">Quantity</th><th scope="col">Added by</th></tr></thead>
         <tbody>{rows.map((row) => {
           const outgoing = row.direction === 'out';
@@ -20,7 +20,7 @@ export default function TransferHistoryTable({ rows = [], emptyMessage }) {
             <td>{otherName} · {otherMakItemCode || '—'} ({otherItemCode})</td>
             <td>{row.sourceMaterialLotNumber || 'Unassigned (N/A)'}</td>
             <td>{row.destinationMaterialLotNumber || 'Unassigned (N/A)'}</td>
-            <td>{row.destinationMakItemCode || '—'}</td>
+            <td>{row.destinationMakItemCode || '—'}</td><td>{row.destinationMakLotNumber || '—'}</td>
             <td className="numeric">{quantity(row.quantity)}</td><td>{row.addedBy || '—'}</td>
           </tr>;
         })}</tbody>

@@ -11,7 +11,7 @@ export const expectedColumns = {
   product_types: ['id', 'name', 'company_id', 'created_at'],
   products: ['id', 'product_type_id', 'company_id', 'name', 'item_code', 'mak_item_code', 'unit', 'comment', 'created_at', 'updated_at'],
   user_sessions: ['token_hash', 'user_id', 'current_company_id', 'expires_at', 'created_at'],
-  inventory_transfers: ['id', 'company_id', 'source_product_id', 'destination_product_id', 'source_material_lot_number', 'destination_material_lot_number', 'destination_mak_lot_number', 'transfer_date', 'quantity', 'added_by_user_id', 'created_at'],
+  inventory_transfers: ['id', 'company_id', 'source_product_id', 'destination_product_id', 'source_material_lot_number', 'destination_material_lot_number', 'destination_mak_lot_number', 'destination_mak_lot_code', 'transfer_date', 'quantity', 'added_by_user_id', 'created_at'],
   inventory_shipments: ['id', 'company_id', 'finished_product_id', 'shipped_product_id', 'shipment_date', 'quantity', 'source_material_lot_number', 'added_by_user_id', 'created_at'],
   receiving_transactions: ['id', 'product_id', 'receiving_date', 'quantity', 'location', 'material_lot_number', 'mak_release_number', 'remarks', 'added_by_user_id', 'created_at'],
   usage_transactions: ['id', 'product_id', 'usage_date', 'quantity', 'material_lot_number', 'mak_lot_number', 'remarks', 'added_by_user_id', 'created_at'],

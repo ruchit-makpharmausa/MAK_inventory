@@ -25,11 +25,12 @@ test('transfer dialog selects a source lot, quantity, date, and compatible desti
     assert.match(html, /Loading available lots for this product/);
     assert.match(html, /name="destinationProductId" required=""/);
     assert.match(html, /TRV-DST · Destination stock \(DST-01\)/);
+    assert.match(html, /Destination MAK lot number/);
+    assert.match(html, /name="destinationMakLotNumber" required=""/);
     assert.doesNotMatch(html, /SL-19|Other type product/);
     assert.match(html, /name="transferDate" type="date" required=""/);
     assert.match(html, /name="quantity" type="number" min="0" step="any" required=""/);
     assert.match(html, /Transfer quantity/);
-    assert.doesNotMatch(html, /destinationMakLotNumber/);
   } finally {
     await vite.close();
   }
@@ -66,7 +67,7 @@ test('transfer history lists direction, source lot, destination MAK lot, and act
     const html = renderToStaticMarkup(createElement(TransferHistoryTable, { rows: [{
       id: 4, date: '2026-11-12', quantity: 5, direction: 'in', sourceMaterialLotNumber: null,
       destinationMaterialLotNumber: 'MATERIAL-9',
-      destinationMakLotNumber: 'TRV-MAK-9', sourceProductName: source.name, sourceItemCode: source.itemCode, sourceMakItemCode: source.makItemCode,
+      destinationMakLotNumber: 'TRV-MAK-LOT-9', sourceProductName: source.name, sourceItemCode: source.itemCode, sourceMakItemCode: source.makItemCode,
       destinationProductName: destination.name, destinationItemCode: destination.itemCode, destinationMakItemCode: destination.makItemCode, addedBy: 'Test Admin',
     }] }));
     assert.match(html, /Transfer history/);
@@ -75,7 +76,25 @@ test('transfer history lists direction, source lot, destination MAK lot, and act
     assert.match(html, /Unassigned \(N\/A\)/);
     assert.match(html, /MATERIAL-9/);
     assert.match(html, /TRV-DST/);
+    assert.match(html, /TRV-MAK-LOT-9/);
     assert.match(html, /Test Admin/);
+  } finally {
+    await vite.close();
+  }
+});
+
+test('transferred lot appears in destination receiving history as an uneditable entry', async () => {
+  const vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() }, watch: null }, appType: 'custom' });
+  try {
+    const { default: HistoryTable } = await vite.ssrLoadModule('/src/components/HistoryTable.jsx');
+    const html = renderToStaticMarkup(createElement(HistoryTable, { title: 'Receiving history', subtitle: '', receiving: true, isAdmin: true,
+      rows: [{ id: -51, date: '2026-11-20', location: null, quantity: 400, materialLotNumber: 'QUTE13195-SEG-Unallocated',
+        transferMakLotNumber: 'MAK-LOT-77', isTransfer: true, remarks: 'Transfer from Unallocated' }] }));
+    assert.match(html, /MAK Release \/ Lot Number/);
+    assert.match(html, /MAK-LOT-77/);
+    assert.match(html, /QUTE13195-SEG-Unallocated/);
+    assert.match(html, /Transfer from Unallocated/);
+    assert.doesNotMatch(html, />Edit</);
   } finally {
     await vite.close();
   }

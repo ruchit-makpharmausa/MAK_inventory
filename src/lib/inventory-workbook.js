@@ -6,7 +6,7 @@ const columns = [
   { header: 'Item Code', key: 'itemCode', width: 20 },
   { header: 'MAK Item Code', key: 'makItemCode', width: 22 },
   { header: 'Customer LOT', key: 'lotNumber', width: 24 },
-  { header: 'MAK Release Number', key: 'makReleaseNumber', width: 28 },
+  { header: 'MAK Release / Lot Number', key: 'makReleaseNumber', width: 28 },
   { header: 'Total Received', key: 'totalReceived', width: 19 },
   { header: 'Total Used', key: 'totalUsed', width: 19 },
   { header: 'Balance', key: 'balance', width: 19 },
@@ -43,7 +43,8 @@ function productLots(products, receivingRows, usageRows) {
       if (field === 'received') {
         current.receipts.push({
           quantity: amount,
-          makReleaseNumber: typeof transaction.makReleaseNumber === 'string' ? transaction.makReleaseNumber.trim() : '',
+          makReleaseNumber: typeof (transaction.isTransfer ? transaction.transferMakLotNumber : transaction.makReleaseNumber) === 'string'
+            ? (transaction.isTransfer ? transaction.transferMakLotNumber : transaction.makReleaseNumber).trim() : '',
           location: typeof transaction.location === 'string' ? transaction.location.trim() : '',
           date: String(transaction.date ?? ''),
           id: Number(transaction.id) || 0,

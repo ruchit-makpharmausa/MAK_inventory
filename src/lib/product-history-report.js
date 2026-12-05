@@ -28,20 +28,22 @@ export function productHistoryEntries(history) {
     const incoming = transfer.direction === 'in';
     const otherProduct = incoming ? transfer.sourceProductName : transfer.destinationProductName;
     const otherCode = incoming ? transfer.sourceItemCode : transfer.destinationItemCode;
-    const destinationMakItemCode = transfer.destinationMakItemCode || transfer.destinationMakLotNumber || '';
-    const remarks = `Inventory transfer #${transfer.id}: ${incoming ? 'from' : 'to'} ${otherProduct} (${otherCode}); destination MAK Item Code ${destinationMakItemCode}${transfer.addedBy ? `; added by ${transfer.addedBy}` : ''}.`;
+    const destinationMakItemCode = transfer.destinationMakItemCode || '';
+    const destinationMakLotNumber = transfer.destinationMakLotNumber || '';
+    const remarks = `Inventory transfer #${transfer.id}: ${incoming ? 'from' : 'to'} ${otherProduct} (${otherCode}); destination MAK Item Code ${destinationMakItemCode}; destination MAK lot ${destinationMakLotNumber}${transfer.addedBy ? `; added by ${transfer.addedBy}` : ''}.`;
     return {
       row: {
         id: -Math.abs(Number(transfer.id)), date: transfer.date, quantity: transfer.quantity,
         materialLotNumber: incoming ? transfer.destinationMaterialLotNumber : transfer.sourceMaterialLotNumber,
-        location: '', makReleaseNumber: '', makLotNumber: destinationMakItemCode,
+        location: '', makReleaseNumber: '', makLotNumber: destinationMakLotNumber,
         remarks, transfer: true,
       },
       receiving: incoming, transfer: true, otherProduct, date: transactionDate(transfer.date),
     };
   });
   return [
-    ...(history.receiving || []).map((row) => ({ row, receiving: true, transfer: false, date: transactionDate(row.date) })),
+    ...(history.receiving || []).filter((row) => !row.isTransfer)
+      .map((row) => ({ row, receiving: true, transfer: false, date: transactionDate(row.date) })),
     ...(history.usage || []).map((row) => ({ row, receiving: false, transfer: false, date: transactionDate(row.date) })),
     ...transfers,
   ].sort((a, b) => a.date.getTime() - b.date.getTime() || Number(b.receiving) - Number(a.receiving) || Number(a.row.id || 0) - Number(b.row.id || 0))
@@ -52,7 +54,7 @@ export function productHistoryEntries(history) {
         materialLotNumber: String(row.materialLotNumber ?? '').trim() || (receiving ? '' : 'N/A'),
         location: receiving ? String(row.location ?? '').trim() : '',
         releaseNumber: receiving ? String(row.makReleaseNumber ?? '') : '',
-        description: transfer ? `${receiving ? 'Transfer in from' : 'Transfer out to'} ${otherProduct} · MAK Item Code ${row.makLotNumber}`
+        description: transfer ? `${receiving ? 'Transfer in from' : 'Transfer out to'} ${otherProduct} · MAK lot ${row.makLotNumber}`
           : receiving ? String(history.product.name ?? '') : '',
         receivedQuantity: receiving ? amount : null,
         usedQuantity: receiving ? null : amount,

@@ -19,7 +19,7 @@ export default function HistoryTable({ title, subtitle, rows, receiving = false,
         <thead><tr>
           <th scope="col">Date</th>
           {receiving && <th scope="col">Location</th>}
-          <th scope="col">{receiving ? 'MAK Release Number' : hasShipments ? 'MAK lot / action' : 'MAK lot number'}</th>
+          <th scope="col">{receiving ? 'MAK Release / Lot Number' : hasShipments ? 'MAK lot / action' : 'MAK lot number'}</th>
           <th scope="col" className="numeric">{receiving ? 'Received quantity' : hasShipments ? 'Quantity out' : 'Used quantity'}</th>
           <th scope="col">Remarks</th>
           {isAdmin && <th scope="col">Actions</th>}
@@ -28,12 +28,12 @@ export default function HistoryTable({ title, subtitle, rows, receiving = false,
           <td>{dateLabel(row.date)}</td>
           {receiving && <td>{row.location || '—'}</td>}
           <td className={`history-reference${receiving ? '' : ' code-cell'}`}>
-            {(receiving ? row.makReleaseNumber : isShipment(row) ? 'Shipped' : row.makLotNumber) || '—'}
+            {(receiving ? row.isTransfer ? row.transferMakLotNumber : row.makReleaseNumber : isShipment(row) ? 'Shipped' : row.makLotNumber) || '—'}
             {row.materialLotNumber && <div className="muted-label">Material lot number: {row.materialLotNumber}</div>}
           </td>
           <td className="numeric">{quantity(row.quantity)}</td>
           <td className="history-remarks">{row.remarks || '—'}</td>
-          {isAdmin && <td>{!isShipment(row) && <button type="button" className="button secondary" onClick={() => onEdit(row)}>Edit</button>}</td>}
+          {isAdmin && <td>{!isShipment(row) && !row.isTransfer && <button type="button" className="button secondary" onClick={() => onEdit(row)}>Edit</button>}</td>}
         </tr>)}</tbody>
       </table></div>}
   </section>;

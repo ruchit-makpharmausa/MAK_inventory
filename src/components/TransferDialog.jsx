@@ -46,7 +46,8 @@ export default function TransferDialog({ sourceProduct, products, onClose, onSav
     const form = new FormData(event.currentTarget);
     const body = {
       sourceProductId: Number(sourceProduct.id), destinationProductId: Number(form.get('destinationProductId')),
-      sourceMaterialLotNumber: sourceLot, transferDate: form.get('transferDate'), quantity: Number(form.get('quantity')),
+      sourceMaterialLotNumber: sourceLot, destinationMakLotNumber: form.get('destinationMakLotNumber'),
+      transferDate: form.get('transferDate'), quantity: Number(form.get('quantity')),
     };
     submitting.current = true;
     setSaving(true);
@@ -76,7 +77,7 @@ export default function TransferDialog({ sourceProduct, products, onClose, onSav
       <strong>From: {sourceProduct.makItemCode || '—'}</strong>
       <p>{sourceProduct.name} · {sourceProduct.itemCode}</p>
       <p>Available in this product: {quantity(sourceProduct.availableBalance)} {sourceProduct.unit}</p>
-      <p>Select one source lot and transfer part or all of its available quantity to the destination product. The material lot number is preserved.</p>
+      <p>Select a source lot and destination product. The source material lot is preserved; enter the MAK lot number for the destination receiving record.</p>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
     <form onSubmit={submit}>
@@ -103,6 +104,9 @@ export default function TransferDialog({ sourceProduct, products, onClose, onSav
               {product.makItemCode || '—'} · {product.name} ({product.itemCode})
             </option>)}
           </select>
+        </label>
+        <label>Destination MAK lot number <span className="required">*</span>
+          <input name="destinationMakLotNumber" required maxLength={255} placeholder="Enter destination MAK lot number" />
         </label>
         <label>Transfer date <span className="required">*</span>
           <input name="transferDate" type="date" required defaultValue={today()} />

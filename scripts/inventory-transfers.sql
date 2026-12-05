@@ -23,6 +23,7 @@ BEGIN TRY
             source_material_lot_number NVARCHAR(255) NULL,
             destination_material_lot_number NVARCHAR(255) NULL,
             destination_mak_lot_number NVARCHAR(255) NOT NULL,
+            destination_mak_lot_code NVARCHAR(255) NULL,
             transfer_date DATE NOT NULL,
             quantity FLOAT NOT NULL,
             added_by_user_id INT NOT NULL,
@@ -40,6 +41,9 @@ BEGIN TRY
 
     IF COL_LENGTH(N'dbo.inventory_transfers', N'destination_material_lot_number') IS NULL
         ALTER TABLE dbo.inventory_transfers ADD destination_material_lot_number NVARCHAR(255) NULL;
+
+    IF COL_LENGTH(N'dbo.inventory_transfers', N'destination_mak_lot_code') IS NULL
+        ALTER TABLE dbo.inventory_transfers ADD destination_mak_lot_code NVARCHAR(255) NULL;
 
     COMMIT TRANSACTION;
 END TRY

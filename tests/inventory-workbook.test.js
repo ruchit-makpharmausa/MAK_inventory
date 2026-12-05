@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import { createInventoryWorkbook, exportInventoryWorkbook } from '../src/lib/inventory-workbook.js';
 
 const types = [{ id: 1, name: 'Bulk' }, { id: 2, name: 'IFC' }, { id: 3, name: 'Label' }];
-const headers = ['Product Name', 'Item Code', 'MAK Item Code', 'Customer LOT', 'MAK Release Number', 'Total Received', 'Total Used', 'Balance'];
+const headers = ['Product Name', 'Item Code', 'MAK Item Code', 'Customer LOT', 'MAK Release / Lot Number', 'Total Received', 'Total Used', 'Balance'];
 const bulkHeaders = [...headers.slice(0, 5), 'Location', ...headers.slice(5)];
 const product = (values = {}) => ({ id: 17, productTypeId: 1, productType: 'Bulk', name: 'Sample product',
   itemCode: '000123', makItemCode: 'TRV2583', unit: 'kgs', totalReceived: 0, totalUsed: 0, availableBalance: 0, ...values });
@@ -174,6 +174,18 @@ test('dashboard download exports lot-wise rows and preserves product codes as te
     if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
     else delete globalThis.window;
   }
+});
+
+test('all-types inventory sheet shows the entered MAK lot on an incoming transfer row', async () => {
+  const workbook = await roundTrip([product()], types, {
+    receiving: [{ id: -51, date: '2026-11-20', productId: 17, quantity: 400,
+      materialLotNumber: 'UNALLOCATED-LOT', transferMakLotNumber: 'MAK-LOT-77', isTransfer: true }],
+    usage: [],
+  });
+  const sheet = workbook.getWorksheet('Bulk');
+  assert.equal(sheet.getCell('D2').value, 'UNALLOCATED-LOT');
+  assert.equal(sheet.getCell('E2').value, 'MAK-LOT-77');
+  assert.equal(sheet.getCell('G2').value, 400);
 });
 
 test('all-types workbook includes shipment log rows with the selected SKU and lot', async () => {
