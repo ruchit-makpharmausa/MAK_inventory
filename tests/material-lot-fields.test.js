@@ -36,6 +36,13 @@ test('usage offers N/A by default rather than an arbitrary material-lot text inp
   assert.doesNotMatch(html, /<input name="materialLotNumber"|name="makReleaseNumber"/);
 });
 
+test('editing usage keeps its existing lot selected while available lots load', () => {
+  const html = renderToStaticMarkup(createElement(UsageMaterialLotSelect, {
+    productId: '17', unit: 'Pcs', selectedValue: 'EDIT-LOT-17',
+  }));
+  assert.match(html, /<option value="EDIT-LOT-17" selected="">EDIT-LOT-17 \(current transaction\)<\/option>/);
+});
+
 test('no product keeps only N/A and prompts for a product before loading lots', () => {
   const html = renderToStaticMarkup(createElement(UsageMaterialLotSelect, { productId: '', unit: 'kgs' }));
   assert.match(html, /<select name="materialLotNumber"[^>]*disabled=""/);

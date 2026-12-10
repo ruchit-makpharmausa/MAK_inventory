@@ -4,6 +4,7 @@ import { quantity } from '../lib/format.js';
 
 export default function UsageMaterialLotSelect({ productId, unit, selectedValue = '' }) {
   const [lots, setLots] = useState([]);
+  const [selectedLot, setSelectedLot] = useState(selectedValue);
   const [loading, setLoading] = useState(Boolean(productId));
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -24,7 +25,8 @@ export default function UsageMaterialLotSelect({ productId, unit, selectedValue 
 
   return <div>
     <label>Material lot number <span className="muted-label">(optional)</span>
-      <select name="materialLotNumber" defaultValue={selectedValue} disabled={!productId} aria-describedby="material-lot-help">
+      <select name="materialLotNumber" value={selectedLot} onChange={(event) => setSelectedLot(event.target.value)}
+        disabled={!productId} aria-describedby="material-lot-help">
         <option value="">N/A</option>
         {selectedValue && !lots.some((lot) => lot.materialLotNumber === selectedValue)
           && <option value={selectedValue}>{selectedValue} (current transaction)</option>}
