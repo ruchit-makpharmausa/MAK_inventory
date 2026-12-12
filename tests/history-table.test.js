@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createServer as createHttpServer } from 'node:http';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { StaticRouter } from 'react-router-dom/server.js';
 import { createServer } from 'vite';
 import { inventoryHistoryRows } from '../src/lib/csv.js';
 import { quantity } from '../src/lib/format.js';
@@ -14,10 +15,19 @@ test('receiving history adds location while keeping quantity headers aligned', a
   const vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() }, watch: null }, appType: 'custom' });
   try {
     const { default: HistoryTable } = await vite.ssrLoadModule('/src/components/HistoryTable.jsx');
-    const render = (row, receiving, isAdmin = false) => renderToStaticMarkup(createElement(HistoryTable, {
+    const render = (row, receiving, isAdmin = false) => renderToStaticMarkup(createElement(StaticRouter, {}, createElement(HistoryTable, {
       title: receiving ? 'Receiving history' : 'Usage history', subtitle: '', rows: row ? [row] : [], receiving,
       isAdmin, onEdit() {},
-    }));
+    })));
+    await t.test('only admins get a whole-run edit link on either linked history row', () => {
+      const packagingRunId = 'ab'.repeat(16);
+      for (const row of [usage, receiving]) {
+        const linked = { ...row, packagingRunId, remarks: `Packaging run ${packagingRunId} | MAK lot: M1234` };
+        assert.match(render(linked, row === receiving), /<td class="history-remarks">Packaging run \| MAK lot: M1234<\/td>/);
+        assert.ok(render(linked, row === receiving, true).includes(`href="/packaging/${packagingRunId}/edit"`));
+        assert.doesNotMatch(render(linked, row === receiving), /Edit packaging run/);
+      }
+    });
     await t.test('receiving shows its MAK release and transfer lot reference', () => {
       const html = render(receiving, true);
       assert.match(html, /<th scope="col">Location<\/th>/);

@@ -119,6 +119,22 @@ test('summary preserves received, exhausted, negative, usage-only, case-distinct
   });
 });
 
+test('MAK search metadata attaches to exact product and material lot without changing balances', async () => {
+  const rows = [inventoryRow(product, 'A', 10, 10, 0), inventoryRow(product, 'a', 0, 0, 0), inventoryRow(otherProduct, 'A', 5, 0, 5)];
+  const db = mockDatabase([rows, ['00123', 'RUN2'].map((makLotNumber) => ({ productId: product.id, materialLotNumber: 'A', makLotNumber }))]);
+  await withApi(db, async (request) => {
+    assert.deepEqual((await request('/api/lot-inventory?includeMakLots=1')).body,
+      rows.map((r, i) => ({ ...r, makLotNumbers: i === 0 ? ['00123', 'RUN2'] : [] })));
+  });
+  assertReadOnly(db.calls);
+  assert.equal(db.calls[1].parameters.companyId[1], 7);
+  assert.match(db.calls[1].statement, /u\.packaging_run_id = r\.packaging_run_id/);
+  for (const arm of db.calls[1].statement.split('UNION ALL')) {
+    assert.match(arm, /(?:u\.|r\.|destination_)material_lot_number COLLATE Latin1_General_100_BIN2/);
+    assert.match(arm, /(?:u\.mak_lot_number|destination_mak_lot_code) COLLATE Latin1_General_100_BIN2/);
+  }
+});
+
 test('summary uses one SQL union-all aggregate with binary normalized product/lot grouping and window-derived balances', async () => {
   const db = mockDatabase([[]]);
   await withApi(db, async (request) => {

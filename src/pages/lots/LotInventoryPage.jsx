@@ -31,7 +31,7 @@ export default function LotInventoryPage({ products, types, user, onSaved }) {
   useEffect(() => {
     let active = true;
     setInventory((current) => ({ ...current, loading: true, error: '' }));
-    api('/api/lot-inventory')
+    api('/api/lot-inventory?includeMakLots=1')
       .then((rows) => { if (active) setInventory({ rows, loading: false, error: '' }); })
       .catch((error) => { if (active) setInventory({ rows: [], loading: false, error: error.message }); });
     return () => { active = false; };
@@ -94,7 +94,7 @@ export default function LotInventoryPage({ products, types, user, onSaved }) {
         <p>Each product and exact lot number has its own received, used and current balance.</p></div>
         <span className="count-pill">{filtered.length} lot entries</span></div>
       <div className="table-toolbar lot-inventory-filters">
-        <div className="search-box"><span>⌕</span><input aria-label="Search lot inventory" placeholder="Search lot, product name or item codes"
+        <div className="search-box"><span>⌕</span><input aria-label="Search lot inventory" placeholder="Search material lot, MAK lot, product or item code"
           value={search} onChange={(event) => filter('search', event.target.value)} /></div>
         <select className="filter-select" aria-label="Lot product type" value={typeId} onChange={(event) => filter('typeId', event.target.value)}>
           <option value="">All product types</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}

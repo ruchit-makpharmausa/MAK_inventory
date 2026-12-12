@@ -33,6 +33,9 @@ test('all lot statuses are included by default, with no mutation or cross-type p
 });
 
 test('lot search combines with product/type and available/exhausted/negative/unassigned filters', () => {
+  const exhausted = { ...rows[1], makLotNumbers: ['000012', 'RUN-010'] };
+  assert.deepEqual(filterLotInventory([...rows, exhausted], { search: ' run-01 ', status: 'exhausted' }), [exhausted]);
+  assert.deepEqual(filterLotInventory([exhausted], { search: '00012run' }), []);
   assert.equal(filterLotInventory(rows, { search: '  000lot  ' }).length, 2);
   assert.equal(filterLotInventory(rows, { search: 'mak2', typeId: '2' }).length, 2);
   assert.equal(filterLotInventory(rows, { search: 'shared', productId: '17' }).length, 3);

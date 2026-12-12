@@ -6,7 +6,7 @@ export function filterLotInventory(rows, { typeId = '', productId = '', search =
   const query = search.trim().toLocaleLowerCase();
   return rows.filter((row) => (!typeId || String(row.productTypeId) === typeId)
     && (!productId || String(row.productId) === productId)
-    && (!query || [row.productName, row.itemCode, row.makItemCode, row.materialLotNumber,
+    && (!query || [row.productName, row.itemCode, row.makItemCode, row.materialLotNumber, ...(row.makLotNumbers || []),
       row.materialLotNumber == null ? 'Unassigned N/A' : ''].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)))
     && (!status || (status === 'available' && Number(row.availableBalance) > 0)
       || (status === 'exhausted' && Number(row.availableBalance) === 0)

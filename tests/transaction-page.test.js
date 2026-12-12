@@ -13,6 +13,39 @@ function findElement(element, predicate) {
   return Children.toArray(element.props.children).map((child) => findElement(child, predicate)).find(Boolean);
 }
 
+test('packaging type filters products and changing type clears the previous selection', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => null } });
+  t.after(() => original ? Object.defineProperty(globalThis, 'sessionStorage', original) : delete globalThis.sessionStorage);
+  const vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() }, watch: null }, appType: 'custom' });
+  t.after(() => vite.close());
+  const { default: PackagingPage } = await vite.ssrLoadModule('/src/pages/usage/PackagingPage.jsx');
+  const products = [{ id: 1, name: 'Powder', productType: 'Bulk' }, { id: 2, name: 'Sticker', productType: 'Labels' }];
+  function Picker() {
+    const [step, advance] = useState(0);
+    const page = PackagingPage({ products, companyId: 3 });
+    const select = (text) => findElement(findElement(page, (e) => e.type === 'label' && e.props.children[0] === text), (e) => e.type === 'select');
+    const type = select('Component type'), product = select('Product');
+    if (step === 0) {
+      assert.equal(product.props.disabled, true);
+      type.props.onChange({ target: { value: 'Bulk' } });
+    } else if (step === 1) {
+      assert.deepEqual(Children.toArray(product.props.children).map((o) => o.props.value), ['', 1]);
+      product.props.onChange({ target: { value: '1' } });
+    } else if (step === 2) {
+      assert.equal(product.props.value, '1');
+      type.props.onChange({ target: { value: 'Label' } });
+    } else {
+      assert.equal(product.props.value, '');
+      assert.deepEqual(Children.toArray(product.props.children).map((o) => o.props.value), ['', 2]);
+      return page;
+    }
+    advance(step + 1);
+    return page;
+  }
+  renderToStaticMarkup(createElement(StaticRouter, { location: '/packaging' }, createElement(Picker)));
+});
+
 test('receiving requires a location with suggestions and material lots stay optional in both forms', async () => {
   const vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() }, watch: null }, appType: 'custom' });
   try {

@@ -10,6 +10,7 @@ import LoginPage from './pages/login/LoginPage.jsx';
 import ProductsPage from './pages/products/ProductsPage.jsx';
 import ReceivingPage from './pages/receiving/ReceivingPage.jsx';
 import UsagePage from './pages/usage/UsagePage.jsx';
+import PackagingPage, { EditPackagingPage } from './pages/usage/PackagingPage.jsx';
 import InventoryHistoryPage from './pages/history/InventoryHistoryPage.jsx';
 import ShippedProductsPage from './pages/shipments/ShippedProductsPage.jsx';
 import LotInventoryPage from './pages/lots/LotInventoryPage.jsx';
@@ -261,6 +262,8 @@ function App() {
             onEdit={setEditingProduct} onHistory={openHistory} onExport={exportSummary} />} />
           <Route path="/receiving" element={<ReceivingPage products={allProducts} types={types} onSaved={onTransactionSaved} />} />
           <Route path="/usage" element={<UsagePage products={allProducts} types={types} onSaved={onTransactionSaved} />} />
+          <Route path="/packaging" element={<PackagingPage key={user?.company?.id} companyId={user?.company?.id} products={allProducts} onSaved={loadProducts} />} />
+          <Route path="/packaging/:runId/edit" element={user?.isAdmin ? <EditPackagingPage key={user.company.id} companyId={user.company.id} products={allProducts} onSaved={loadProducts} /> : <Navigate to="/dashboard" replace />} />
           <Route path="/inv_history" element={<InventoryHistoryPage products={allProducts} types={types} onSaved={onTransactionSaved} user={user} />} />
           <Route path="/shipped-products" element={<ShippedProductsPage />} />
           <Route path="/lot-inventory" element={<LotInventoryPage products={allProducts} types={types} user={user} onSaved={onTransactionSaved} />} />

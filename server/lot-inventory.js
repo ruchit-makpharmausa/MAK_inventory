@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { lotIdentity } from '../src/lib/lot-inventory.js';
 
 // Match String.trim(), including historical whitespace-only ledger values.
 const lotWhitespace = '\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
@@ -46,7 +47,31 @@ export function mountLotInventory(app, db) {
   const queryInputs = (req) => ({ lotWhitespace: [sql.NVarChar(25), lotWhitespace], companyId: [sql.Int, req.company.id] });
 
   app.get('/api/lot-inventory', route(async (req, res) => {
-    res.json((await db.query(inventorySelect, queryInputs(req))).recordset);
+    const inputs = queryInputs(req);
+    const { recordset: rows } = await db.query(inventorySelect, inputs);
+    if (req.query.includeMakLots !== '1' || !rows.length) return res.json(rows);
+    const { recordset: links } = await db.query(`
+      SELECT DISTINCT productId, ${normalizedLot} AS materialLotNumber, makLotNumber COLLATE Latin1_General_100_BIN2 AS makLotNumber
+      FROM (
+        SELECT u.product_id AS productId, u.material_lot_number COLLATE Latin1_General_100_BIN2 AS material_lot_number,
+               u.mak_lot_number COLLATE Latin1_General_100_BIN2 AS makLotNumber
+        FROM dbo.usage_transactions u JOIN dbo.products p ON p.id = u.product_id AND p.company_id = @companyId
+        UNION ALL
+        SELECT r.product_id, r.material_lot_number COLLATE Latin1_General_100_BIN2, u.mak_lot_number COLLATE Latin1_General_100_BIN2
+        FROM dbo.receiving_transactions r JOIN dbo.products p ON p.id = r.product_id AND p.company_id = @companyId
+        JOIN dbo.usage_transactions u ON u.packaging_run_id = r.packaging_run_id
+        JOIN dbo.products c ON c.id = u.product_id AND c.company_id = p.company_id
+        UNION ALL
+        SELECT destination_product_id, destination_material_lot_number COLLATE Latin1_General_100_BIN2, destination_mak_lot_code COLLATE Latin1_General_100_BIN2
+        FROM dbo.inventory_transfers WHERE company_id = @companyId
+      ) links WHERE makLotNumber IS NOT NULL`, inputs);
+    const byLot = new Map();
+    for (const link of links) {
+      const key = lotIdentity(link.productId, link.materialLotNumber);
+      if (!byLot.has(key)) byLot.set(key, []);
+      byLot.get(key).push(link.makLotNumber);
+    }
+    res.json(rows.map((row) => ({ ...row, makLotNumbers: byLot.get(lotIdentity(row.productId, row.materialLotNumber)) || [] })));
   }));
 
   app.get('/api/lot-inventory/:productId/history', route(async (req, res) => {
@@ -78,14 +103,14 @@ export function mountLotInventory(app, db) {
       : `${normalizedLot} = @materialLotNumber COLLATE Latin1_General_100_BIN2`;
     const receiving = await db.query(`
       SELECT id, CONVERT(char(10), receiving_date, 23) AS [date], quantity, location,
-             ${normalizedLot} AS materialLotNumber, mak_release_number AS makReleaseNumber, remarks
+             ${normalizedLot} AS materialLotNumber, mak_release_number AS makReleaseNumber, remarks, packaging_run_id AS packagingRunId
       FROM dbo.receiving_transactions
       WHERE product_id = @productId AND ${lotScope}
       ORDER BY receiving_date ASC, id ASC
     `, inputs);
     const usage = await db.query(`
       SELECT id, CONVERT(char(10), usage_date, 23) AS [date], quantity,
-             ${normalizedLot} AS materialLotNumber, mak_lot_number AS makLotNumber, remarks
+             ${normalizedLot} AS materialLotNumber, mak_lot_number AS makLotNumber, remarks, packaging_run_id AS packagingRunId
       FROM dbo.usage_transactions
       WHERE product_id = @productId AND ${lotScope}
       ORDER BY usage_date ASC, id ASC

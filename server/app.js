@@ -1,4 +1,5 @@
 import cors from 'cors';
+import { createHash } from 'node:crypto';
 import express from 'express';
 import sql from 'mssql';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { mountUserAdministration } from './users.js';
 import { mountCompanyAdministration } from './companies.js';
 import { mountAuditLog } from './audit.js';
 import { mountLotInventory } from './lot-inventory.js';
-import { isFinishedGoodsType } from '../src/lib/product-type.js';
+import { isFinishedGoodsType, isPackagingComponent } from '../src/lib/product-type.js';
 
 const productSelect = `
   SELECT p.id, p.product_type_id AS productTypeId, pt.name AS productType,
@@ -59,7 +60,7 @@ const materialLotsSelect = `
   WHERE r.materialLotNumber <> N'' AND r.quantity - COALESCE(u.quantity, 0) > 0
   ORDER BY r.materialLotNumber
 `;
-const transferLotsSelect = `
+const transferLotsSelect = (positiveOnly = true) => `
   WITH movements AS (
     SELECT TRIM(@lotWhitespace FROM material_lot_number) COLLATE Latin1_General_100_BIN2 AS materialLotNumber,
            quantity AS received, CAST(0 AS float) AS used
@@ -76,10 +77,10 @@ const transferLotsSelect = `
            CAST(0 AS float), quantity
     FROM dbo.inventory_transfers WHERE source_product_id = @productId
   )
-  SELECT materialLotNumber, SUM(received) - SUM(used) AS availableQuantity
+  SELECT materialLotNumber COLLATE Latin1_General_100_BIN2 AS materialLotNumber, SUM(received) - SUM(used) AS availableQuantity
   FROM movements
   GROUP BY materialLotNumber COLLATE Latin1_General_100_BIN2
-  HAVING SUM(received) - SUM(used) > 0
+  ${positiveOnly ? 'HAVING SUM(received) - SUM(used) > 0' : ''}
   ORDER BY materialLotNumber COLLATE Latin1_General_100_BIN2
 `;
 const requiredText = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -158,8 +159,8 @@ export function createApp(db = database, {
     const result = await db.query(materialLotsSelect, lotInputs(productId), executor);
     return result.recordset;
   };
-  const getTransferLots = async (productId, executor) => {
-    const result = await db.query(transferLotsSelect, lotInputs(productId), executor);
+  const getTransferLots = async (productId, executor, positiveOnly = true) => {
+    const result = await db.query(transferLotsSelect(positiveOnly), lotInputs(productId), executor);
     return result.recordset;
   };
 
@@ -390,6 +391,113 @@ export function createApp(db = database, {
     if (result.error) return fail(res, result.status, result.error);
     res.status(201).json(result);
   }));
+  const loadPackagingRun = async (runId, companyId, executor) => {
+    const { recordset: rows } = await db.query(`SELECT r.product_id AS finishedId, r.quantity AS yieldQuantity,
+      r.material_lot_number AS outputLot, r.location, CONVERT(char(10), r.receiving_date, 23) AS [date],
+      u.id, u.product_id AS productId, u.material_lot_number AS materialLotNumber, u.quantity, u.mak_lot_number AS makLotNumber,
+      pt.name AS productType
+      FROM dbo.receiving_transactions r JOIN dbo.products f ON f.id = r.product_id AND f.company_id = @companyId
+      JOIN dbo.usage_transactions u ON u.packaging_run_id = r.packaging_run_id
+      JOIN dbo.products p ON p.id = u.product_id AND p.company_id = f.company_id
+      JOIN dbo.product_types pt ON pt.id = p.product_type_id AND pt.company_id = p.company_id
+      WHERE r.packaging_run_id = @runId ORDER BY u.id`, { runId: [sql.Char(32), runId], companyId: [sql.Int, companyId] }, executor);
+    if (!rows.length) return null;
+    const first = rows[0];
+    return { runId, version: createHash('sha256').update(JSON.stringify(rows)).digest('hex'), date: first.date, makLotNumber: first.makLotNumber,
+      finished: { productId: first.finishedId, quantity: first.yieldQuantity, materialLotNumber: first.outputLot, location: first.location },
+      components: rows.map(({ id, productId, productType, materialLotNumber, quantity }) => ({ id, productId, productType, materialLotNumber, quantity })) };
+  };
+  app.get('/api/packaging-runs/:runId', route(async (req, res) => {
+    if (!req.user?.isAdmin) return fail(res, 403, 'Administrator access is required to edit runs.');
+    if (!/^[0-9a-f]{32}$/.test(req.params.runId)) return fail(res, 400, 'Invalid packaging run reference.');
+    const run = await loadPackagingRun(req.params.runId, req.company.id);
+    if (!run) return fail(res, 404, 'Packaging run not found.');
+    res.json(run);
+  }));
+  const savePackagingRun = route(async (req, res) => {
+    const editing = req.method === 'PUT';
+    if (editing && !req.user?.isAdmin) return fail(res, 403, 'Administrator access is required to edit runs.');
+    const { date, makLotNumber, finished, components } = req.body || {};
+    const runId = editing ? req.params.runId : req.body?.runId;
+    if (typeof runId !== 'string' || !/^[0-9a-f]{32}$/.test(runId)) return fail(res, 400, 'Invalid packaging run reference.');
+    if (!Array.isArray(components) || !components.length || components.length > 100) return fail(res, 400, 'Enter between 1 and 100 component lots.');
+    const remarks = `Packaging run ${runId} | MAK lot: ${typeof makLotNumber === 'string' ? makLotNumber.trim() : ''}`;
+    const receipt = { productId: finished?.productId, receivingDate: date, quantity: finished?.quantity,
+      materialLotNumber: finished?.materialLotNumber, location: finished?.location, remarks };
+    const receiptError = transactionError(receipt, 'receiving');
+    if (receiptError || !Number.isInteger(receipt.productId) || !requiredText(receipt.materialLotNumber)) return fail(res, 400, receiptError || 'Select a finished product and material lot.');
+    const groups = new Map();
+    for (const line of components) {
+      const usage = { productId: line?.productId, quantity: line?.quantity, materialLotNumber: line?.materialLotNumber, usageDate: date, makLotNumber, remarks };
+      if (editing) usage.id = line?.id;
+      const error = transactionError(usage, 'usage');
+      if (error || !Number.isInteger(usage.productId) || !requiredText(usage.materialLotNumber)) return fail(res, 400, error || 'Select a component and material lot.');
+      usage.materialLotNumber = usage.materialLotNumber.trim();
+      const lines = groups.get(usage.productId) || [];
+      if (lines.some((row) => row.materialLotNumber === usage.materialLotNumber)) return fail(res, 400, 'Combine repeated entries for the same product and lot.');
+      lines.push(usage);
+      groups.set(usage.productId, lines);
+    }
+    if (groups.has(receipt.productId)) return fail(res, 400, 'The finished product cannot also be a component.');
+    const run = { runId: [sql.Char(32), runId], addedByUserId: [sql.Int, req.user.id] };
+    const result = await db.transaction(async (executor) => {
+      for (const id of [...groups.keys(), receipt.productId].sort((a, b) => a - b)) {
+        if (!await lockProduct(id, req.company.id, executor)) return { status: 404, error: 'Product not found in this company.' };
+      }
+      let original;
+      if (editing) {
+        original = await loadPackagingRun(runId, req.company.id, executor);
+        if (!original) return { status: 404, error: 'Packaging run not found.' };
+        if (original.version !== req.body.version) return { status: 409, error: 'The run has changed. Reload the page to review the latest version.' };
+        if (receipt.productId !== original.finished.productId || components.length !== original.components.length ||
+          original.components.some((old) => !components.some((line) => line.id === old.id && line.productId === old.productId))) {
+          return { status: 400, error: 'Keep the original finished SKU and every linked component when editing a run.' };
+        }
+      } else {
+        const prior = await db.query('SELECT id FROM dbo.receiving_transactions WHERE packaging_run_id = @runId', { runId: run.runId }, executor);
+        if (prior.recordset.length) return { status: 409, error: 'This run was already posted. Check inventory history before starting another.' };
+      }
+      const output = await getProduct(receipt.productId, req.company.id, executor);
+      if (!isFinishedGoodsType(output.productType)) return { status: 400, error: 'Select a Finished Goods or Finished Product item.' };
+      if (editing) {
+        const old = original.finished;
+        const lots = await getTransferLots(receipt.productId, executor, false);
+        const remaining = lots.find((lot) => lot.materialLotNumber === old.materialLotNumber)?.availableQuantity ?? 0;
+        const removed = old.quantity - (old.materialLotNumber === receipt.materialLotNumber.trim() ? receipt.quantity : 0);
+        if (remaining < removed || output.availableBalance < old.quantity - receipt.quantity) return { status: 409, error: 'The finished stock has been used, transferred or shipped. This change would leave insufficient inventory.' };
+      }
+      for (const [id, lines] of groups) {
+        const product = await getProduct(id, req.company.id, executor);
+        if (!isPackagingComponent(product.productType)) return { status: 400, error: 'Select a packaging component.' };
+        const oldLines = original?.components.filter((line) => line.productId === id) || [];
+        const capacity = product.availableBalance + oldLines.reduce((sum, line) => sum + line.quantity, 0);
+        if (lines.reduce((sum, line) => sum + line.quantity, 0) > capacity) return { status: 409, error: `${product.name}: only ${capacity} ${product.unit} available for this run.` };
+        const lots = editing ? await getTransferLots(id, executor, false) : await getMaterialLots(id, executor);
+        for (const line of lines) {
+          const available = (lots.find((lot) => lot.materialLotNumber === line.materialLotNumber)?.availableQuantity || 0)
+            + (oldLines.find((old) => old.materialLotNumber === line.materialLotNumber)?.quantity || 0);
+          if (line.quantity > available) return { status: 409, error: `${product.name}, lot ${line.materialLotNumber}: only ${available} ${product.unit} available.` };
+        }
+      }
+      await db.query(editing ? `UPDATE dbo.receiving_transactions SET receiving_date = @date, quantity = @quantity, location = @location,
+        material_lot_number = @materialLotNumber, remarks = @remarks WHERE product_id = @productId AND packaging_run_id = @runId`
+        : `INSERT INTO dbo.receiving_transactions (product_id, receiving_date, quantity, location, material_lot_number, remarks, packaging_run_id, added_by_user_id, created_at)
+        VALUES (@productId, @date, @quantity, @location, @materialLotNumber, @remarks, @runId, @addedByUserId, SYSUTCDATETIME())`, { ...transactionInputs(receipt, 'receiving'), ...run }, executor);
+      for (const lines of groups.values()) {
+        for (const usage of lines) {
+          await db.query(editing ? `UPDATE dbo.usage_transactions SET usage_date = @date, quantity = @quantity, material_lot_number = @materialLotNumber,
+            mak_lot_number = @makLotNumber, remarks = @remarks WHERE product_id = @productId AND id = @id AND packaging_run_id = @runId`
+            : `INSERT INTO dbo.usage_transactions (product_id, usage_date, quantity, material_lot_number, mak_lot_number, remarks, packaging_run_id, added_by_user_id, created_at)
+            VALUES (@productId, @date, @quantity, @materialLotNumber, @makLotNumber, @remarks, @runId, @addedByUserId, SYSUTCDATETIME())`, { ...transactionInputs(usage, 'usage'), ...run, ...(editing ? { id: [sql.Int, usage.id] } : {}) }, executor);
+        }
+      }
+      return { runId };
+    });
+    if (result.error) return fail(res, result.status, result.error);
+    res.status(editing ? 200 : 201).json(result);
+  });
+  app.post('/api/packaging-runs', savePackagingRun);
+  app.put('/api/packaging-runs/:runId', savePackagingRun);
   app.post('/api/transactions/shipping', route(async (req, res) => {
     const body = req.body || {};
     if (!validId(body.productId)) return fail(res, 400, 'Select a valid Finished Product.');
@@ -530,11 +638,12 @@ export function createApp(db = database, {
     const result = await db.transaction(async (executor) => {
       if (!await lockProduct(body.productId, req.company.id, executor)) return { status: 404, error: 'Product not found.' };
       const existingResult = await db.query(`
-        SELECT quantity, material_lot_number AS materialLotNumber
+        SELECT quantity, material_lot_number AS materialLotNumber, packaging_run_id AS packagingRunId
         FROM dbo.${table} WITH (UPDLOCK, HOLDLOCK) WHERE id = @id AND product_id = @productId
       `, { id: [sql.Int, Number(req.params.id)], productId: [sql.Int, Number(body.productId)] }, executor);
       const existing = existingResult.recordset[0];
       if (!existing) return { status: 404, error: 'Transaction not found.' };
+      if (existing.packagingRunId) return { status: 409, error: 'A posted packaging run cannot be edited one transaction at a time.' };
       const product = await getProduct(body.productId, req.company.id, executor);
       if (kind === 'usage') {
         const availableBalance = Number(product.availableBalance) + Number(existing.quantity);
@@ -698,12 +807,12 @@ export function createApp(db = database, {
     const inputs = { productId: [sql.Int, Number(req.params.id)] };
     const receiving = await db.query(`
       SELECT id, CONVERT(char(10), receiving_date, 23) AS [date], location,
-             material_lot_number AS materialLotNumber, mak_release_number AS makReleaseNumber, quantity, remarks
+             material_lot_number AS materialLotNumber, mak_release_number AS makReleaseNumber, quantity, remarks, packaging_run_id AS packagingRunId
       FROM dbo.receiving_transactions WHERE product_id = @productId ORDER BY receiving_date DESC, id DESC
     `, inputs);
     const usage = await db.query(`
       SELECT id, CONVERT(char(10), usage_date, 23) AS [date], material_lot_number AS materialLotNumber,
-             mak_lot_number AS makLotNumber, quantity, remarks
+             mak_lot_number AS makLotNumber, quantity, remarks, packaging_run_id AS packagingRunId
       FROM dbo.usage_transactions WHERE product_id = @productId ORDER BY usage_date DESC, id DESC
     `, inputs);
     const transfers = await db.query(`

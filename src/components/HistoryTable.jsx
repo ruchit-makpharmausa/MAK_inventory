@@ -1,4 +1,10 @@
 import { dateLabel, quantity } from '../lib/format.js';
+import { Link } from 'react-router-dom';
+
+function historyRemarks({ remarks, packagingRunId }) {
+  const prefix = `Packaging run ${packagingRunId} | `;
+  return packagingRunId && remarks?.startsWith(prefix) ? `Packaging run | ${remarks.slice(prefix.length)}` : remarks || '—';
+}
 
 export default function HistoryTable({ title, subtitle, rows, receiving = false, isAdmin = false, onEdit, emptyMessage }) {
   const isShipment = (row) => row.makLotNumber === 'SHIPPED' && row.remarks === 'Shipped';
@@ -32,8 +38,9 @@ export default function HistoryTable({ title, subtitle, rows, receiving = false,
             {row.materialLotNumber && <div className="muted-label">Material lot number: {row.materialLotNumber}</div>}
           </td>
           <td className="numeric">{quantity(row.quantity)}</td>
-          <td className="history-remarks">{row.remarks || '—'}</td>
-          {isAdmin && <td>{!isShipment(row) && !row.isTransfer && <button type="button" className="button secondary" onClick={() => onEdit(row)}>Edit</button>}</td>}
+          <td className="history-remarks">{historyRemarks(row)}</td>
+          {isAdmin && <td>{row.packagingRunId ? <Link className="button secondary" aria-label="Edit packaging run" to={`/packaging/${row.packagingRunId}/edit`}>Edit</Link>
+            : !isShipment(row) && !row.isTransfer && <button type="button" className="button secondary" onClick={() => onEdit(row)}>Edit</button>}</td>}
         </tr>)}</tbody>
       </table></div>}
   </section>;
