@@ -4,6 +4,8 @@ React + Vite frontend with a Node.js/Express backend connected to your existing 
 
 ## Searchable dropdowns
 
+The workspace, sign-in and company picker use the supplied MAK Pharma logo and a shared blue-green theme. Branding assets ship with the app; no connection to the marketing website is required.
+
 Dropdowns throughout the app support search. Open a selection field and type any part of the displayed name, code, or lot. Click a result, or use the arrow keys and Enter. Escape or Cancel leaves the selection unchanged. The dashboard export menu also lets you filter its choices.
 
 ## Existing server connection

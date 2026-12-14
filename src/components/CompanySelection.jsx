@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
+import BrandLogo from './BrandLogo.jsx';
 
 export default function CompanySelection({ user, onSelected }) {
   const [companies, setCompanies] = useState([]);
@@ -82,7 +83,7 @@ export default function CompanySelection({ user, onSelected }) {
 
   return <main className="login-page">
     <div className="login-card company-picker-card">
-      <div className="brand-mark">M</div>
+      <div className="login-brand"><BrandLogo /></div>
       <div className="eyebrow">COMPANY WORKSPACE</div>
       <h1>Choose a company</h1>
       <p>Signed in as {user.displayName || user.username}. Select the company whose inventory you want to access.</p>

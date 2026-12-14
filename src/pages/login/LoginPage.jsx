@@ -1,9 +1,10 @@
+import BrandLogo from '../../components/BrandLogo.jsx';
+
 export default function LoginPage({ error, busy, onSubmit }) {
   return <main className="login-page">
     <section className="login-card" aria-labelledby="login-title">
       <div className="login-brand">
-        <div className="brand-mark">M</div>
-        <div><strong>MAK Pharma USA</strong><span>Inventory Management</span></div>
+        <BrandLogo />
       </div>
       <div className="eyebrow">SECURE WORKSPACE</div>
       <h1 id="login-title">Sign in to your account</h1>
