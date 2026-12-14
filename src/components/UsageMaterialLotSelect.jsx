@@ -3,6 +3,15 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { quantity } from '../lib/format.js';
 
+export async function loadUsageMaterialLots(productId) {
+  const rows = await api(`/api/products/${encodeURIComponent(productId)}/material-lots`);
+  if (!Array.isArray(rows) || rows.some((lot) => typeof lot?.materialLotNumber !== 'string'
+    || !lot.materialLotNumber.trim() || !Number.isFinite(lot.availableQuantity))) {
+    throw new Error('The server returned an invalid material lot list.');
+  }
+  return rows;
+}
+
 export default function UsageMaterialLotSelect({ productId, unit, selectedValue = '' }) {
   const [lots, setLots] = useState([]);
   const [selectedLot, setSelectedLot] = useState(selectedValue);
@@ -16,7 +25,7 @@ export default function UsageMaterialLotSelect({ productId, unit, selectedValue 
     setError('');
     setLoading(Boolean(productId));
     if (productId) {
-      api(`/api/products/${encodeURIComponent(productId)}/material-lots`)
+      loadUsageMaterialLots(productId)
         .then((rows) => { if (active) setLots(rows); })
         .catch((requestError) => { if (active) setError(requestError.message); })
         .finally(() => { if (active) setLoading(false); });

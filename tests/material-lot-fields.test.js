@@ -8,10 +8,13 @@ import { createServer } from 'vite';
 let vite;
 let TransactionFields;
 let UsageMaterialLotSelect;
+let loadUsageMaterialLots;
+let getSearchableOptions;
 before(async () => {
   vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() }, watch: null }, appType: 'custom' });
   ({ default: TransactionFields } = await vite.ssrLoadModule('/src/components/TransactionFields.jsx'));
-  ({ default: UsageMaterialLotSelect } = await vite.ssrLoadModule('/src/components/UsageMaterialLotSelect.jsx'));
+  ({ default: UsageMaterialLotSelect, loadUsageMaterialLots } = await vite.ssrLoadModule('/src/components/UsageMaterialLotSelect.jsx'));
+  ({ getSearchableOptions } = await vite.ssrLoadModule('/src/components/SearchableSelect.jsx'));
 });
 after(async () => { await vite?.close(); });
 
@@ -49,4 +52,26 @@ test('no product keeps only N/A and prompts for a product before loading lots', 
   assert.match(html, /Select a product to see its available lots/);
   assert.match(html, /N\/A/);
   assert.doesNotMatch(html, /Loading available/);
+});
+
+test('usage rejects malformed lot responses before they reach the form', async (t) => {
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(response));
+  for (const invalid of [null, {}, [null], [{ materialLotNumber: 'LOT-17', availableQuantity: null }]]) {
+    response = invalid;
+    await assert.rejects(loadUsageMaterialLots('17'), /invalid material lot list/);
+  }
+  for (const valid of [[], [{ materialLotNumber: 'LOT-17', availableQuantity: 4.5 }]]) {
+    response = valid;
+    assert.deepEqual(await loadUsageMaterialLots('17'), valid);
+  }
+});
+
+test('opening the usage lot picker skips the empty current-transaction child', () => {
+  const na = createElement('option', { value: '' }, 'N/A');
+  const lot = createElement('option', { value: 'LOT-17' }, 'LOT-17', ' (12 Pcs available)');
+  assert.deepEqual(getSearchableOptions([na, '', []], '').map(({ value }) => value), ['']);
+  const options = [na, '', [lot]];
+  assert.deepEqual(getSearchableOptions(options, '').map(({ value }) => value), ['', 'LOT-17']);
+  assert.deepEqual(getSearchableOptions(options, ' lot-17 ').map(({ text }) => text), ['LOT-17 (12 Pcs available)']);
 });

@@ -1,5 +1,16 @@
-import { Children, useEffect, useId, useRef, useState } from 'react';
+import { Children, isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+export function getSearchableOptions(children, query) {
+  const term = query.trim().toLocaleLowerCase();
+  return Children.toArray(children)
+    .filter((child) => isValidElement(child) && child.type === 'option')
+    .map((option) => {
+      const text = Children.toArray(option.props.children).join('');
+      return { value: String(option.props.value ?? text), text, disabled: option.props.disabled };
+    })
+    .filter((option) => option.text.toLocaleLowerCase().includes(term));
+}
 
 export default function SearchableSelect({ children, ...props }) {
   const select = useRef(null);
@@ -32,10 +43,7 @@ export default function SearchableSelect({ children, ...props }) {
     }
     close();
   };
-  const options = open ? Children.toArray(children).map((option) => {
-    const text = Children.toArray(option.props.children).join('');
-    return { value: String(option.props.value ?? text), text, disabled: option.props.disabled };
-  }).filter((o) => o.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : [];
+  const options = open ? getSearchableOptions(children, query) : [];
   const title = open && (props['aria-label'] || select.current?.labels?.[0]?.firstChild?.textContent.trim() || 'Select an option');
 
   return <><select {...props} ref={select} aria-haspopup="dialog" onMouseDown={(event) => {
