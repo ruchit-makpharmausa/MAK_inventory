@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect.jsx';
 import { useEffect, useState } from 'react';
 import PageHeading from './PageHeading.jsx';
 import TransactionFields from './TransactionFields.jsx';
@@ -60,21 +61,21 @@ export default function TransactionPage({ kind, products, types = [], onSaved, i
         {!products.length && <div className="form-error" role="alert">Add a product in Product Master before recording transactions.</div>}
         <form key={formKey} onSubmit={submit}>
           <label>Product type <span className="required">*</span>
-            <select required value={productTypeId} onChange={(event) => {
+            <SearchableSelect required value={productTypeId} onChange={(event) => {
               setProductTypeId(event.target.value);
               setProductId('');
             }}>
               <option value="" disabled>Select product type</option>
               {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-            </select>
+            </SearchableSelect>
           </label>
           <label>Product <span className="required">*</span>
-            <select name="productId" required value={productId} onChange={(event) => setProductId(event.target.value)}
+            <SearchableSelect name="productId" required value={productId} onChange={(event) => setProductId(event.target.value)}
               disabled={!productTypeId || !matchingProducts.length}>
               <option value="" disabled>{!productTypeId ? 'Select product type first'
                 : !matchingProducts.length ? 'No products in this type' : 'Select product by name or item code'}</option>
               {matchingProducts.map((p) => <option key={p.id} value={p.id}>{p.makItemCode || '—'} · {p.itemCode} — {p.name} ({p.productType}) ({quantity(p.availableBalance)} {p.unit} available)</option>)}
-            </select>
+            </SearchableSelect>
           </label>
           <TransactionFields kind={kind} productId={productId} unit={products.find((product) => String(product.id) === productId)?.unit} />
           <button className="button primary submit-button" disabled={saving || !productId}>

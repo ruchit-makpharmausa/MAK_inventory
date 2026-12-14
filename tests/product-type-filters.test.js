@@ -40,7 +40,7 @@ function renderProducts(search = '', typeChanges = [], overrides = {}) {
     const page = ProductsPage(props);
     if (step < typeChanges.length) {
       // SSR render retries exercise the actual filter handler and local state without a browser.
-      const filter = findElement(page, (element) => element.type === 'select');
+      const filter = findElement(page, (element) => element.type.name === 'SearchableSelect');
       filter.props.onChange({ target: { value: typeChanges[step] } });
       setStep(step + 1);
     }
@@ -60,7 +60,7 @@ function productPicker(html) {
 
 test('Product Master defaults to All independently of dashboard type state and keeps catalog totals', () => {
   const html = renderProducts('', [], { typeFilter: '2', setTypeFilter() { assert.fail('Dashboard filter must not be changed'); } });
-  assert.match(html, /<select class="filter-select" aria-label="Filter by product type">/);
+  assert.match(html, /<select class="filter-select" aria-label="Filter by product type"[^>]*>/);
   assert.match(html, /<option value="" selected="">All product types<\/option>/);
   for (const product of products) assert.ok(html.includes(product.name));
   assert.match(html, /<strong>Total products: 3<\/strong>/);
@@ -101,7 +101,7 @@ test('Product Master supports empty types, no matches, and resetting to All with
 test('history defaults to All, keeps product type labels, and supports omitted types', () => {
   for (const props of [{ products, types }, { products }]) {
     const html = renderHistory('', props);
-    assert.match(html, /<label>Product type\s*<select><option value="" selected="">All product types<\/option>/);
+    assert.match(html, /<label>Product type\s*<select[^>]*><option value="" selected="">All product types<\/option>/);
     const picker = productPicker(html);
     for (const product of products) {
       assert.ok(picker.includes(`<option value="${product.id}">${product.makItemCode || '—'} · ${product.itemCode} — ${product.name} (${product.productType})</option>`));

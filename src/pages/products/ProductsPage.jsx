@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useState } from 'react';
 import PageHeading from '../../components/PageHeading.jsx';
 import InventoryTable from '../../components/InventoryTable.jsx';
@@ -24,10 +25,10 @@ export default function ProductsPage({ products, search, setSearch, types, onAdd
         <div className="search-box"><span>⌕</span><input aria-label="Search products"
           placeholder="Search name, item code or MAK item code" value={search}
           onChange={(event) => setSearch(event.target.value)} /></div>
-        <select className="filter-select" aria-label="Filter by product type" value={typeFilter}
+        <SearchableSelect className="filter-select" aria-label="Filter by product type" value={typeFilter}
           onChange={(event) => setTypeFilter(event.target.value)}>
           <option value="">All product types</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-        </select>
+        </SearchableSelect>
       </div>
       <InventoryTable products={matchingProducts} onHistory={onHistory} onEdit={onEdit} showComments />
     </section>

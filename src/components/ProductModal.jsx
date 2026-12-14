@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect.jsx';
 import { productUnits, unitOption } from '../lib/format.js';
 
 export default function ProductModal({ editingProduct, types, onAddType, onSubmit, onClose, busy }) {
@@ -11,10 +12,10 @@ export default function ProductModal({ editingProduct, types, onAddType, onSubmi
         <button className="icon-button" onClick={onClose} aria-label="Close">×</button></div>
       <form onSubmit={onSubmit}>
         <label>Product Type <span className="required">*</span>
-          <div className="inline-select"><select required name="productTypeId" defaultValue={editingProduct.productTypeId || ''}>
+          <div className="inline-select"><SearchableSelect required name="productTypeId" defaultValue={editingProduct.productTypeId || ''}>
             <option value="" disabled>Select type</option>
             {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-          </select><button type="button" className="text-button" onClick={onAddType}>+ Add type</button></div>
+          </SearchableSelect><button type="button" className="text-button" onClick={onAddType}>+ Add type</button></div>
         </label>
         <label>Product Name <span className="required">*</span>
           <input name="name" required defaultValue={editingProduct.name || ''} placeholder="e.g. Bottle Label" />
@@ -30,11 +31,11 @@ export default function ProductModal({ editingProduct, types, onAddType, onSubmi
           </label>
         </div>
         <label>Unit of Measure <span className="required">*</span>
-          <select name="unit" required defaultValue={editingUnit}>
+          <SearchableSelect name="unit" required defaultValue={editingUnit}>
             <option value="" disabled>Select unit</option>
             {editingUnit && !productUnits.includes(editingUnit) && <option value={editingUnit}>{editingUnit}</option>}
             {productUnits.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
-          </select>
+          </SearchableSelect>
         </label>
         <label>Comment
           <textarea name="comment" rows={3} defaultValue={editingProduct.comment || ''} placeholder="Add a comment about this product" />

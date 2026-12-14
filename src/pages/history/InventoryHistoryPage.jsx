@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHeading from '../../components/PageHeading.jsx';
@@ -127,15 +128,15 @@ export default function InventoryHistoryPage({ products, types = [], onSaved, us
       </div>} />
     <section className="panel history-picker" style={{ display: 'grid', gap: 12 }}>
       <label>Product type
-        <select value={typeFilter} onChange={(event) => onTypeSelect(event.target.value)}>
+        <SearchableSelect value={typeFilter} onChange={(event) => onTypeSelect(event.target.value)}>
           <option value="">All product types</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-        </select>
+        </SearchableSelect>
       </label>
       <label>Select product
-        <select value={selectedProductId} onChange={(event) => onSelect(event.target.value)}>
+        <SearchableSelect value={selectedProductId} onChange={(event) => onSelect(event.target.value)}>
           <option value="">Choose a product</option>
           {matchingProducts.map((p) => <option key={p.id} value={p.id}>{p.makItemCode || '—'} · {p.itemCode} — {p.name} ({p.productType})</option>)}
-        </select>
+        </SearchableSelect>
       </label>
       {selectedProductId && selectedProduct && <div className="heading-actions">
         <button type="button" className="button primary" onClick={() => setTransaction({ kind: 'receiving', productId: selectedProductId })}>Receiving</button>

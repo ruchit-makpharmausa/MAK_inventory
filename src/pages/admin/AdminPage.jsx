@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useEffect, useState } from 'react';
 
 export default function AdminPage({ api }) {
@@ -70,9 +71,9 @@ export default function AdminPage({ api }) {
               <span className="field-help" id="username-help">3–100 characters: letters, numbers, dot, underscore, @ or hyphen.</span>
             </label>
             <label>Role
-              <select name="role" defaultValue="user" aria-describedby="role-help">
+              <SearchableSelect name="role" defaultValue="user" aria-describedby="role-help">
                 <option value="user">User</option><option value="admin">Administrator</option>
-              </select>
+              </SearchableSelect>
               <span className="field-help" id="role-help">Administrators can view and add users. Both roles can use inventory.</span>
             </label>
             <label>Password

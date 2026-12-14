@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PageHeading from '../../components/PageHeading.jsx';
@@ -35,6 +36,12 @@ export default function PackagingPage({ products, companyId, onSaved, original }
   const [lines, setLines] = useState(() => original ? original.components.map((c) => ({ key: c.id, type: packagingType(c.productType),
     productId: String(c.productId), lot: c.materialLotNumber, amount: String(c.quantity) })) : [blankLine(0)]);
   const nextKey = useRef(1);
+  const addedLine = useRef(null);
+  const addLine = () => {
+    const line = blankLine(nextKey.current++);
+    addedLine.current = line.key;
+    setLines((rows) => [...rows, line]);
+  };
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState('');
   const storageKey = `packaging-pending-${companyId}`;
@@ -86,8 +93,8 @@ export default function PackagingPage({ products, companyId, onSaved, original }
         <h2>Finished product</h2>
         <label>Packaging date<input name="date" type="date" required defaultValue={original?.date || today()} /></label>
         <label>Shared MAK lot<input required maxLength={255} value={mak} onChange={(e) => setMak(e.target.value)} /></label>
-        <label>Finished product<select required disabled={!!original} value={destination} onChange={(e) => setDestination(e.target.value)}><option value="">Select finished product</option>
-          {sorted.filter((p) => isFinishedGoodsType(p.productType)).map((p) => <option key={p.id} value={p.id}>{label(p)}</option>)}</select></label>
+        <label>Finished product<SearchableSelect required disabled={!!original} value={destination} onChange={(e) => setDestination(e.target.value)}><option value="">Select finished product</option>
+          {sorted.filter((p) => isFinishedGoodsType(p.productType)).map((p) => <option key={p.id} value={p.id}>{label(p)}</option>)}</SearchableSelect></label>
         <label>Finished material lot<input required maxLength={255} value={finishedLot ?? mak} onChange={(e) => setFinishedLot(e.target.value)} /></label>
         <label>Receiving location<input name="location" required maxLength={50} defaultValue={original?.finished.location} /></label>
         <label>Actual finished quantity ({output?.unit || 'select product'})<input type="number" required step="any" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -99,20 +106,25 @@ export default function PackagingPage({ products, companyId, onSaved, original }
           const p = products.find((item) => String(item.id) === r.productId);
           const lots = lotChoices(r.productId);
           const selected = lots.find((l) => l.materialLotNumber === r.lot);
-          return <fieldset key={r.key}><legend>Component {index + 1}</legend>
-            <label>Component type<select required disabled={!!original} value={r.type} onChange={(e) => update(r.key, { ...blankLine(r.key), type: e.target.value })}>
-              <option value="">Select component type</option>{packagingTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-            <label>Product<select required disabled={!!original || !choices.length} value={r.productId} onChange={(e) => update(r.key, { productId: e.target.value, lot: '', amount: '' })}>
-              <option value="">{!r.type ? 'Select component type first' : choices.length ? 'Select product' : `No ${r.type} products`}</option>{choices.map((v) => <option key={v.id} value={v.id}>{label(v)}</option>)}</select></label>
-            <label>Material lot<select required value={selected ? r.lot : ''} onChange={(e) => update(r.key, { lot: e.target.value })}>
+          return <fieldset key={r.key} tabIndex={-1} ref={(group) => {
+            if (group && addedLine.current === r.key) {
+              addedLine.current = null;
+              group.focus();
+            }
+          }}><legend>Component {index + 1}</legend>
+            <label>Component type<SearchableSelect required disabled={!!original} value={r.type} onChange={(e) => update(r.key, { ...blankLine(r.key), type: e.target.value })}>
+              <option value="">Select component type</option>{packagingTypes.map((type) => <option key={type} value={type}>{type}</option>)}</SearchableSelect></label>
+            <label>Product<SearchableSelect required disabled={!!original || !choices.length} value={r.productId} onChange={(e) => update(r.key, { productId: e.target.value, lot: '', amount: '' })}>
+              <option value="">{!r.type ? 'Select component type first' : choices.length ? 'Select product' : `No ${r.type} products`}</option>{choices.map((v) => <option key={v.id} value={v.id}>{label(v)}</option>)}</SearchableSelect></label>
+            <label>Material lot<SearchableSelect required value={selected ? r.lot : ''} onChange={(e) => update(r.key, { lot: e.target.value })}>
               <option value="">{p && stock && !lots.length ? 'No named lots with stock' : 'Select material lot'}</option>
               {lots.map((l) => <option key={l.materialLotNumber} value={l.materialLotNumber} disabled={lines.some((s) => s.key !== r.key && s.productId === r.productId && s.lot === l.materialLotNumber)}>{l.materialLotNumber} ({l.availableBalance} {p?.unit} on hand{original ? `; ${l.capacity} available for run` : ''})</option>)}
-            </select></label>
+            </SearchableSelect></label>
             <label>Quantity used ({p?.unit || 'select product'})<input type="number" step="any" required min="0" max={selected?.capacity} value={r.amount} onChange={(e) => update(r.key, { amount: e.target.value })} /></label>
             {!original && lines.length > 1 && <button type="button" className="button secondary" onClick={() => setLines(lines.filter((s) => s.key !== r.key))}>Remove line</button>}
           </fieldset>;
         })}
-        {!original && <button type="button" className="button secondary" disabled={lines.length >= 100} onClick={() => setLines([...lines, blankLine(nextKey.current++)])}>Add component lot</button>}
+        {!original && <button type="button" className="button secondary" disabled={lines.length >= 100} onClick={addLine}>Add component lot</button>}
         <button className="button primary" disabled={!stock || !output || !(Number(amount) > 0) || lines.some((r) => !(Number(r.amount) > 0))}>{busy ? 'Saving...' : original ? 'Review and save changes' : 'Review and post run'}</button>
       </fieldset></form>}
   </>;

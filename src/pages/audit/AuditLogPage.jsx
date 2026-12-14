@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import PageHeading from '../../components/PageHeading.jsx';
 import api from '../../lib/api.js';
@@ -64,12 +65,12 @@ export default function AuditLogPage() {
       </div>
       <form className="audit-filters" onSubmit={applyFilters}>
         <label>User
-          <select value={draftFilters.username} onChange={(event) => updateDraft('username', event.target.value)}>
+          <SearchableSelect value={draftFilters.username} onChange={(event) => updateDraft('username', event.target.value)}>
             <option value="">All users</option>
             {users.map((user) => <option key={user.username} value={user.username}>
               {user.displayName ? `${user.displayName} (${user.username})` : user.username}
             </option>)}
-          </select>
+          </SearchableSelect>
         </label>
         <label>From date<input type="date" value={draftFilters.from} onChange={(event) => updateDraft('from', event.target.value)} /></label>
         <label>To date<input type="date" value={draftFilters.to} onChange={(event) => updateDraft('to', event.target.value)} /></label>

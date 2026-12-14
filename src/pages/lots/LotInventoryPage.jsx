@@ -1,3 +1,4 @@
+import SearchableSelect from '../../components/SearchableSelect.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import PageHeading from '../../components/PageHeading.jsx';
@@ -96,18 +97,18 @@ export default function LotInventoryPage({ products, types, user, onSaved }) {
       <div className="table-toolbar lot-inventory-filters">
         <div className="search-box"><span>⌕</span><input aria-label="Search lot inventory" placeholder="Search material lot, MAK lot, product or item code"
           value={search} onChange={(event) => filter('search', event.target.value)} /></div>
-        <select className="filter-select" aria-label="Lot product type" value={typeId} onChange={(event) => filter('typeId', event.target.value)}>
+        <SearchableSelect className="filter-select" aria-label="Lot product type" value={typeId} onChange={(event) => filter('typeId', event.target.value)}>
           <option value="">All product types</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-        </select>
-        <select className="filter-select lot-product-filter" aria-label="Lot product" value={productId} onChange={(event) => filter('productId', event.target.value)}>
+        </SearchableSelect>
+        <SearchableSelect className="filter-select lot-product-filter" aria-label="Lot product" value={productId} onChange={(event) => filter('productId', event.target.value)}>
           <option value="">All products</option>{productOptions.map((product) => <option key={product.id} value={product.id}>
             {product.makItemCode || '—'} · {product.itemCode} — {product.name} ({product.productType})
           </option>)}
-        </select>
-        <select className="filter-select" aria-label="Lot status" value={status} onChange={(event) => filter('status', event.target.value)}>
+        </SearchableSelect>
+        <SearchableSelect className="filter-select" aria-label="Lot status" value={status} onChange={(event) => filter('status', event.target.value)}>
           <option value="">All lots</option><option value="available">Available</option><option value="exhausted">Exhausted</option>
           <option value="negative">Negative balance</option><option value="unassigned">Unassigned (N/A)</option>
-        </select>
+        </SearchableSelect>
       </div>
       {inventory.loading ? <div className="empty-state compact" role="status">Loading lot inventory…</div>
         : inventory.error ? <div className="notice error" role="alert">{inventory.error} Use Refresh to retry.</div>

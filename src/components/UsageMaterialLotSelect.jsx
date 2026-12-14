@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect.jsx';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { quantity } from '../lib/format.js';
@@ -25,7 +26,7 @@ export default function UsageMaterialLotSelect({ productId, unit, selectedValue 
 
   return <div>
     <label>Material lot number <span className="muted-label">(optional)</span>
-      <select name="materialLotNumber" value={selectedLot} onChange={(event) => setSelectedLot(event.target.value)}
+      <SearchableSelect name="materialLotNumber" value={selectedLot} onChange={(event) => setSelectedLot(event.target.value)}
         disabled={!productId} aria-describedby="material-lot-help">
         <option value="">N/A</option>
         {selectedValue && !lots.some((lot) => lot.materialLotNumber === selectedValue)
@@ -33,7 +34,7 @@ export default function UsageMaterialLotSelect({ productId, unit, selectedValue 
         {lots.map((lot) => <option key={lot.materialLotNumber} value={lot.materialLotNumber}>
           {lot.materialLotNumber} ({quantity(lot.availableQuantity)}{unit ? ` ${unit}` : ''} available)
         </option>)}
-      </select>
+      </SearchableSelect>
     </label>
     <span className="field-help" id="material-lot-help">
       {!productId ? 'Select a product to see its available lots.' : loading ? 'Loading available material lots…'

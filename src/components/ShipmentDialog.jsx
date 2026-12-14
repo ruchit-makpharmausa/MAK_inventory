@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { today, quantity } from '../lib/format.js';
 import api from '../lib/api.js';
@@ -77,13 +78,13 @@ export default function ShipmentDialog({ product, onClose, onSaved }) {
     <form onSubmit={submit}>
       <fieldset disabled={saving || lotsLoading}>
         <label>Material lot <span className="required">*</span>
-          <select name="sourceMaterialLotNumber" required value={selectedLotValue}
+          <SearchableSelect name="sourceMaterialLotNumber" required value={selectedLotValue}
             onChange={(event) => setSelectedLotValue(event.target.value)} aria-describedby="shipment-lot-help">
             <option value="" disabled>Select a lot for this SKU</option>
             {lots.map((lot) => <option key={lot.materialLotNumber ?? '__UNASSIGNED__'} value={lot.materialLotNumber ?? '__UNASSIGNED__'}>
               {lot.materialLotNumber ?? 'Unassigned (N/A)'} ({quantity(lot.availableQuantity)} {product.unit} available)
             </option>)}
-          </select>
+          </SearchableSelect>
         </label>
         <span id="shipment-lot-help" className="field-help">
           {lotsLoading ? 'Loading available lots for this SKU…' : lotError ? 'Could not load available lots.'

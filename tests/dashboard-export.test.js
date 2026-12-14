@@ -52,13 +52,16 @@ test('dashboard export menu lists all registered types and invokes distinct summ
     const { default: DashboardExportMenu } = await vite.ssrLoadModule('/src/components/DashboardExportMenu.jsx');
     const types = [{ id: 1, name: 'Bulk' }, { id: 2, name: 'IFC' }, { id: 3, name: 'Label' }, { id: 9, name: 'New empty type' }];
     const calls = [];
-    const render = (selection) => {
+    const render = (selection, search) => {
       function OpenMenu() {
         const [step, setStep] = useState(0);
         const menu = DashboardExportMenu({ types, onExport: (id) => calls.push(id), exporting: false });
         if (step === 0) {
           findElement(menu, (element) => element.type === 'button' && element.props['aria-controls']).props.onClick();
           setStep(1);
+        } else if (step === 1 && search !== undefined) {
+          findElement(menu, (element) => element.type === 'input').props.onChange({ target: { value: search } });
+          setStep(2);
         } else if (step === 1 && selection !== undefined) {
           findElement(menu, (element) => element.type === 'button' && (selection === ''
             ? Array.isArray(element.props.children) && element.props.children[0] === 'All product types '
@@ -76,6 +79,10 @@ test('dashboard export menu lists all registered types and invokes distinct summ
     assert.match(open, /Lot-wise received, used &amp; balance/);
     for (const type of types) assert.ok(open.includes(`>${type.name}</button>`));
     assert.match(open, /Product-wise history by type/);
+    const filtered = render(undefined, ' aBe ');
+    assert.match(filtered, />Label<\/button>/);
+    assert.doesNotMatch(filtered, />Bulk<\/button>|All product types/);
+    assert.deepEqual(calls, []);
     assert.doesNotMatch(render('Bulk'), /id="dashboard-export-options"/);
     assert.deepEqual(calls, ['1']);
     render('');

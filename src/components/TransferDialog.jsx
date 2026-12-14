@@ -1,3 +1,4 @@
+import SearchableSelect from './SearchableSelect.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { today, quantity } from '../lib/format.js';
 import api from '../lib/api.js';
@@ -83,13 +84,13 @@ export default function TransferDialog({ sourceProduct, products, onClose, onSav
     <form onSubmit={submit}>
       <fieldset disabled={saving || lotsLoading}>
         <label>Source material lot <span className="required">*</span>
-          <select name="sourceMaterialLotNumber" required value={selectedLotValue}
+          <SearchableSelect name="sourceMaterialLotNumber" required value={selectedLotValue}
             onChange={(event) => setSelectedLotValue(event.target.value)} aria-describedby="transfer-lot-help">
             <option value="" disabled>Select source lot</option>
             {lots.map((lot) => <option key={lot.materialLotNumber ?? '__UNASSIGNED__'} value={lot.materialLotNumber ?? '__UNASSIGNED__'}>
               {lot.materialLotNumber ?? 'Unassigned (N/A)'} ({quantity(lot.availableQuantity)} {sourceProduct.unit} available)
             </option>)}
-          </select>
+          </SearchableSelect>
         </label>
         <span id="transfer-lot-help" className="field-help">
           {lotsLoading ? 'Loading available lots for this product…' : lotError ? 'Could not load available lots.'
@@ -98,12 +99,12 @@ export default function TransferDialog({ sourceProduct, products, onClose, onSav
         {lotError && <div role="alert" className="field-help">{lotError} <button type="button" className="text-button"
           onClick={() => setLotAttempt((attempt) => attempt + 1)}>Retry lot list</button></div>}
         <label>Destination MAK Item Code <span className="required">*</span>
-          <select name="destinationProductId" required defaultValue="">
+          <SearchableSelect name="destinationProductId" required defaultValue="">
             <option value="" disabled>Select destination MAK Item Code</option>
             {destinations.map((product) => <option key={product.id} value={product.id}>
               {product.makItemCode || '—'} · {product.name} ({product.itemCode})
             </option>)}
-          </select>
+          </SearchableSelect>
         </label>
         <label>Destination MAK lot number <span className="required">*</span>
           <input name="destinationMakLotNumber" required maxLength={255} placeholder="Enter destination MAK lot number" />

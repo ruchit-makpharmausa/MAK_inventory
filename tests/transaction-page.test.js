@@ -24,7 +24,7 @@ test('packaging type filters products and changing type clears the previous sele
   function Picker() {
     const [step, advance] = useState(0);
     const page = PackagingPage({ products, companyId: 3 });
-    const select = (text) => findElement(findElement(page, (e) => e.type === 'label' && e.props.children[0] === text), (e) => e.type === 'select');
+    const select = (text) => findElement(findElement(page, (e) => e.type === 'label' && e.props.children[0] === text), (e) => e.type.name === 'SearchableSelect');
     const type = select('Component type'), product = select('Product');
     if (step === 0) {
       assert.equal(product.props.disabled, true);
@@ -102,7 +102,7 @@ test('both transaction pickers show MAK code, item code, name, type and availabl
         const [step, setStep] = useState(0);
         const page = TransactionPage({ kind, products, types: [{ id: 1, name: 'Sleeve' }, { id: 2, name: 'IFC' }], onSaved: async () => {} });
         if (step < 2) {
-          const select = findElement(page, (element) => element.type === 'select'
+          const select = findElement(page, (element) => element.type.name === 'SearchableSelect'
             && (step === 0 ? !element.props.name : element.props.name === 'productId'));
           select.props.onChange({ target: { value: step === 0 ? '1' : '17' } });
           setStep(step + 1);
@@ -137,12 +137,12 @@ test('receiving and usage require a product type before exposing products', asyn
     };
     for (const Page of [ReceivingPage, UsagePage]) {
       const html = renderToStaticMarkup(createElement(StaticRouter, { location: '/' }, createElement(Page, props)));
-      assert.match(html, /<label>Product type <span class="required">\*<\/span><select required="">/);
+      assert.match(html, /<label>Product type <span class="required">\*<\/span><select required=""[^>]*>/);
       assert.match(html, /<option value="1">Sleeve<\/option>/);
       assert.match(html, /<option value="2">IFC<\/option>/);
       assert.match(html, /<option value="3">Bulk<\/option>/);
       assert.ok(html.indexOf('Product type') < html.indexOf('name="productId"'));
-      assert.match(html, /<select name="productId" required="" disabled="">/);
+      assert.match(html, /<select name="productId" required="" disabled=""[^>]*>/);
       assert.match(html, /Select product type first/);
       assert.doesNotMatch(html, /Sleeve item|IFC item/);
       assert.match(html, /<button class="button primary submit-button" disabled="">/);

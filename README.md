@@ -2,6 +2,10 @@
 
 React + Vite frontend with a Node.js/Express backend connected to your existing Microsoft SQL Server database. The app does not install a database, create tables, seed records, or migrate data automatically.
 
+## Searchable dropdowns
+
+Dropdowns throughout the app support search. Open a selection field and type any part of the displayed name, code, or lot. Click a result, or use the arrow keys and Enter. Escape or Cancel leaves the selection unchanged. The dashboard export menu also lets you filter its choices.
+
 ## Existing server connection
 
 The server connection is configured in the local `.env` file:

@@ -118,7 +118,7 @@ for (const [route, Page] of [['receiving', () => ReceivingPage], ['usage', () =>
   test(`${route} ordinary and invalid links still require choosing a product`, () => {
     for (const query of ['', '?productId=missing', '?productId=-1']) {
       const html = render(Page(), `/${route}${query}`);
-      assert.match(html, /<select name="productId" required="" disabled="">/);
+      assert.match(html, /<select name="productId" required="" disabled=""[^>]*>/);
       assert.match(html, /Select product type first/);
       assert.match(html, /<button class="button primary submit-button" disabled="">/);
     }
